@@ -111,6 +111,22 @@ function openWebClient(id, bookId) {
   else location.href = webClientUrl(id, bookId); // pop-up blocked → open in this tab
 }
 
+// One submission at a time. A second click or Enter while the first request is still on its way would
+// repeat the action – e.g. change the password again with the now-old password and show "nesouhlasí".
+function once(form, handler) {
+  return async (e) => {
+    e.preventDefault();
+    if (form.dataset.busy) return;
+    form.dataset.busy = '1';
+    const buttons = [...form.querySelectorAll('button:not([type=button])')];
+    buttons.forEach((b) => { b.disabled = true; });
+    try { await handler(e); } finally {
+      delete form.dataset.busy;
+      buttons.forEach((b) => { b.disabled = false; });
+    }
+  };
+}
+
 function modal({ title, body, submit = 'Uložit', danger = false, wide = false, onSubmit, cancel = 'Zrušit' }) {
   $modal.innerHTML = `<div class="modal-back"><form class="modal ${wide ? 'wide' : ''}" novalidate>
     <header><h3>${esc(title)}</h3><button type="button" class="close" aria-label="Zavřít">×</button></header>
@@ -125,8 +141,7 @@ function modal({ title, body, submit = 'Uložit', danger = false, wide = false, 
   const c = $modal.querySelector('[data-cancel]');
   if (c) c.onclick = close;
   $modal.querySelector('.modal-back').addEventListener('mousedown', (e) => { if (e.target.classList.contains('modal-back')) close(); });
-  form.onsubmit = async (e) => {
-    e.preventDefault();
+  form.onsubmit = once(form, async () => {
     const err = form.querySelector('.form-error');
     err.hidden = true;
     try {
@@ -138,7 +153,7 @@ function modal({ title, body, submit = 'Uložit', danger = false, wide = false, 
       err.textContent = ex.message || String(ex);
       err.hidden = false;
     }
-  };
+  });
   const first = form.querySelector('input:not([type=hidden]):not([type=checkbox]):not([readonly]), select, textarea:not([readonly])');
   if (first) first.focus();
   return form;
@@ -285,8 +300,7 @@ function renderLogin() {
   bindLangSelect($app);
   bindThemeButton($app);
   $app.querySelectorAll('[data-mode]').forEach((a) => a.onclick = (e) => { e.preventDefault(); state.loginMode = a.dataset.mode; renderLogin(); });
-  form.onsubmit = async (e) => {
-    e.preventDefault();
+  form.onsubmit = once(form, async () => {
     const fd = new FormData(form);
     const err = form.querySelector('.form-error');
     try {
@@ -306,7 +320,7 @@ function renderLogin() {
         inp.focus();
       }
     }
-  };
+  });
 }
 
 function providerMark(kind) {
@@ -1198,8 +1212,7 @@ async function viewAccount() {
       <div class="table-wrap"><table><thead><tr><th>Odkud</th><th>Uživatel</th><th class="hide-sm">IP adresa</th><th>Naposledy</th><th></th></tr></thead><tbody>${sessRows(paged('sess', others).rows, true)}</tbody></table></div>${paged('sess', others).bar}</div>` : ''}`;
   const bind = (root) => {
     const f = root.querySelector('[data-pw]');
-    f.onsubmit = async (e) => {
-      e.preventDefault();
+    f.onsubmit = once(f, async () => {
       const fd = new FormData(f);
       const err = f.querySelector('.form-error');
       err.hidden = true;
@@ -1213,7 +1226,7 @@ async function viewAccount() {
         err.textContent = ex.message;
         err.hidden = false;
       }
-    };
+    });
     root.querySelectorAll('[data-revoke]').forEach((b) => b.onclick = async () => { await call('revokeSession', b.dataset.revoke); toast('Odhlášeno'); render(); });
     const ro = root.querySelector('[data-revoke-others]');
     if (ro) ro.onclick = async () => {

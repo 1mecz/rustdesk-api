@@ -50,6 +50,21 @@ function toast(msg, err = false) {
   setTimeout(() => el.remove(), 3500);
 }
 
+// One submission at a time (a double click must not send the code or password twice).
+function once(form, handler) {
+  return async (e) => {
+    e.preventDefault();
+    if (form.dataset.busy) return;
+    form.dataset.busy = '1';
+    const buttons = [...form.querySelectorAll('button:not([type=button])')];
+    buttons.forEach((b) => { b.disabled = true; });
+    try { await handler(e); } finally {
+      delete form.dataset.busy;
+      buttons.forEach((b) => { b.disabled = false; });
+    }
+  };
+}
+
 function modal({ title, body, submit = 'OK', cancel = 'Zrušit', onSubmit, onCancel, extra }) {
   $modal.innerHTML = `<div class="modal-back"><form class="modal" novalidate>
     <header><h3>${esc(title)}</h3><button type="button" class="close" aria-label="Zavřít">×</button></header>
@@ -62,10 +77,9 @@ function modal({ title, body, submit = 'OK', cancel = 'Zrušit', onSubmit, onCan
   if (c) c.onclick = () => close(true);
   const x = $modal.querySelector('[data-extra]');
   if (x) x.onclick = () => { $modal.innerHTML = ''; extra.onClick(new FormData(form)); };
-  form.onsubmit = async (e) => {
-    e.preventDefault();
+  form.onsubmit = once(form, async () => {
     try { const keep = await onSubmit(new FormData(form), form); if (keep !== 'keep') close(false); } catch (ex) { const er = form.querySelector('.form-error'); er.textContent = ex.message; er.hidden = false; }
-  };
+  });
   form.addEventListener('keydown', (e) => e.stopPropagation());
   const first = form.querySelector('input:not([type=checkbox]), textarea');
   if (first) setTimeout(() => first.focus(), 0);
@@ -141,14 +155,13 @@ function renderLogin() {
   bindTop();
   const form = $app.querySelector('form');
   form.querySelector('input').focus();
-  form.onsubmit = async (e) => {
-    e.preventDefault();
+  form.onsubmit = once(form, async () => {
     const fd = new FormData(form);
     try { me = await store.call('login', fd.get('username'), fd.get('password'), 'webclient', fd.get('otp') || ''); render(); } catch (ex) {
       const er = form.querySelector('.form-error'); er.textContent = ex.message; er.hidden = false;
       if (ex.needOtp) { const box = form.querySelector('[data-otp]'); box.hidden = false; const i = box.querySelector('input'); i.value = ''; i.focus(); }
     }
-  };
+  });
 }
 
 // ---------- home: address books ----------

@@ -54,6 +54,7 @@ ssh://git@gitlab.mservers.cz:9022/mservers/my-docker-projects/rustdesk-api.git (
 - README: `README.md` anglicky (výchozí), `README.cs/de/pl/es.md`. Obrázky `docs/img/*.png` – fotí se v demo režimu (puppeteer blokuje `/admin-api/`), jazyk en, ukázková data.
 
 ## Ostatní záludnosti
+- Formuláře odesílat přes `once(form, handler)` (app.js i webclient/main.js): dvojí odeslání (dvojklik, Enter + klik) dřív změnilo heslo a druhý požadavek pak hlásil „Současné heslo nesouhlasí“; u OTP by druhý pokus spálil kód.
 - Sticky levé menu: `body { overflow-x: hidden }` dělá z body scroll kontejner a `position: sticky` přestane fungovat → na html `overflow-x: hidden`, na body `overflow-x: clip`, `.side { align-self: start }`.
 - Kurzor ve webovém klientovi: po připojení pošle druhá strana dávku všech uložených `cursor_data` – nesmí se zobrazit poslední z nich (zasekl se kurzor „roztahování“). Dávka jen plní cache, aktuální tvar určí `cursor_id`. ID kurzorů jsou uint64 → čte se přesně (BigInt).
 - Konfigurační řetězec (Server a připojení) = base64url(JSON {host, relay, api, key}) pozpátku – formát importu/exportu v RustDesku.
