@@ -1,6 +1,7 @@
 import { createStore, setToken, getToken } from './store.js';
 import { PLATFORMS, RULES, CONN_TYPES } from './core.js';
 import { startI18n, langSelect, bindLangSelect, locale, t } from './i18n.js';
+import { applyTheme, themeButton, bindThemeButton } from './theme.js';
 
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal-root');
@@ -191,6 +192,7 @@ setInterval(() => {
 }, 30000);
 
 async function start() {
+  applyTheme();
   startI18n();
   store = await createStore();
   // returning from "sign in with Google/GitHub/..."
@@ -233,7 +235,7 @@ async function render() {
       <div class="brand">${logo}<span>Vzdálená plocha</span></div>
       <nav class="nav">${nav.map(([k, t, i]) => (k === 'sep' ? `<div class="nav-sep">${t}</div>` : `<a href="#/${k === 'home' ? '' : k}" class="${(r === k || (k === 'home' && !views[r])) ? 'active' : ''}">${icon(i)}<span>${t}</span></a>`)).join('')}
         ${pub.webClient !== false ? `<a href="/webclient/" target="_blank" rel="noopener" class="nav-wc">${icon('globe')}<span>Webový klient</span></a>` : ''}</nav>
-      <div class="side-foot"><div class="who">${esc(me.name)}</div><div>${me.isAdmin ? 'Správce' : 'Uživatel'}${me.groupName ? ' · ' + esc(me.groupName) : ''} · ${store.mode === 'demo' ? 'ukázka' : 'server'}</div>${langSelect('side-lang')}<button data-logout>Odhlásit se</button></div>
+      <div class="side-foot"><div class="who">${esc(me.name)}</div><div>${me.isAdmin ? 'Správce' : 'Uživatel'}${me.groupName ? ' · ' + esc(me.groupName) : ''} · ${store.mode === 'demo' ? 'ukázka' : 'server'}</div><div class="side-prefs">${langSelect('side-lang')}${themeButton('side-theme')}</div><button data-logout>Odhlásit se</button></div>
     </aside>
     <div class="content">
       <header class="topbar"><button data-menu aria-label="Menu">${icon('menu').replace('<svg', '<svg width="18" height="18"')}</button><span>Vzdálená plocha</span></header>
@@ -250,6 +252,7 @@ async function render() {
   shell.addEventListener('click', (e) => { if (shell.classList.contains('menu-open') && !e.target.closest('.side') && !e.target.closest('[data-menu]')) shell.classList.remove('menu-open'); });
   $app.querySelector('[data-logout]').onclick = async () => { await call('logout').catch(() => {}); me = null; goLogin(); };
   bindLangSelect($app);
+  bindThemeButton($app);
   const reset = $app.querySelector('[data-reset]');
   if (reset) reset.onclick = async () => { await store.reset(); me = null; state.bookId = null; goLogin(); toast('Ukázková data obnovena'); };
   const main = $app.querySelector('.main');
@@ -262,7 +265,7 @@ async function render() {
 function renderLogin() {
   const reg = state.loginMode === 'register' && pub.allowRegister;
   $app.innerHTML = `<header class="login-top"><span class="brand">${logo}<span>Vzdálená plocha</span></span>
-    <nav class="login-nav" aria-label="Odkazy"><a href="/login">Přihlášení</a>${pub.webClient !== false ? '<a href="/webclient/">Webový klient</a>' : ''}<a href="https://rustdesk.com/docs/" target="_blank" rel="noopener">Dokumentace RustDesk</a>${langSelect()}</nav></header>
+    <nav class="login-nav" aria-label="Odkazy"><a href="/login">Přihlášení</a>${pub.webClient !== false ? '<a href="/webclient/">Webový klient</a>' : ''}<a href="https://rustdesk.com/docs/" target="_blank" rel="noopener">Dokumentace RustDesk</a>${langSelect()}${themeButton()}</nav></header>
     <div class="login-wrap"><main class="login-main"><form class="card login" novalidate>
     <div class="brand">${logo}<span>Vzdálená plocha</span></div>
     <h1>${reg ? 'Nový účet' : 'Přihlášení'}</h1>
@@ -280,6 +283,7 @@ function renderLogin() {
   const form = $app.querySelector('form');
   form.querySelector('input').focus();
   bindLangSelect($app);
+  bindThemeButton($app);
   $app.querySelectorAll('[data-mode]').forEach((a) => a.onclick = (e) => { e.preventDefault(); state.loginMode = a.dataset.mode; renderLogin(); });
   form.onsubmit = async (e) => {
     e.preventDefault();

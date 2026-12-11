@@ -57,7 +57,8 @@ function messagePage(title, text, ok = true) {
   return `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f6fa;font-family:Inter,system-ui,sans-serif;color:#111827}
 .card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:28px;max-width:420px;box-shadow:0 1px 3px rgba(16,24,40,.08)}
-h1{font-size:20px;margin:0 0 8px;color:${ok ? '#16a34a' : '#dc2626'}}p{color:#6b7280;margin:0}</style></head>
+h1{font-size:20px;margin:0 0 8px;color:${ok ? '#16a34a' : '#dc2626'}}p{color:#6b7280;margin:0}
+@media (prefers-color-scheme:dark){body{background:#0b1120;color:#e2e8f0}.card{background:#111a2b;border-color:#243046}p{color:#94a3b8}}</style></head>
 <body><div class="card"><h1>${esc(title)}</h1><p>${esc(text)}</p></div><script type="module">import { startI18n } from '/assets/i18n.js'; startI18n();</script></body></html>`;
 }
 

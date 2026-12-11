@@ -732,6 +732,8 @@ export default {
   "Neznámý poskytovatel přihlášení.": ["Unknown sign-in provider.", "Unbekannter Anmeldeanbieter.", "Nieznany dostawca logowania.", "Proveedor de inicio de sesión desconocido."],
   "Registrace je vypnutá. Účet vám založí správce.": ["Registration is turned off. An administrator will create your account.", "Die Registrierung ist ausgeschaltet. Ein Administrator legt Ihr Konto an.", "Rejestracja jest wyłączona. Konto założy ci administrator.", "El registro está desactivado. Un administrador creará su cuenta."],
   "Neznámá akce.": ["Unknown action.", "Unbekannte Aktion.", "Nieznana akcja.", "Acción desconocida."],
+  "Tmavý režim": ["Dark mode", "Dunkler Modus", "Tryb ciemny", "Modo oscuro"],
+  "Světlý režim": ["Light mode", "Heller Modus", "Tryb jasny", "Modo claro"],
   "Vypnout dvoufázové ověření (OTP)": ["Turn off two-factor authentication (OTP)", "Zwei-Faktor-Authentifizierung (OTP) ausschalten", "Wyłącz weryfikację dwuetapową (OTP)", "Desactivar la verificación en dos pasos (OTP)"],
   "Vypnout dvoufázové ověření": ["Turn off two-factor authentication", "Zwei-Faktor-Authentifizierung ausschalten", "Wyłącz weryfikację dwuetapową", "Desactivar la verificación en dos pasos"],
   "Uživatel {0} se pak přihlásí jen heslem. Ověření si může znovu zapnout v Můj účet.": ["{0} will then sign in with just the password. They can turn it on again in My account.", "{0} meldet sich dann nur mit dem Passwort an. Unter Mein Konto lässt es sich wieder einschalten.", "{0} zaloguje się wtedy samym hasłem. Może je ponownie włączyć w Moje konto.", "{0} iniciará sesión solo con la contraseña. Puede volver a activarla en Mi cuenta."],

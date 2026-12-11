@@ -357,3 +357,69 @@ label.btn.disabled { opacity: .5; cursor: default; pointer-events: none; }
   .hide-sm { display: none; }
   td, th { padding: 9px 10px; }
 }
+
+/* ---------- light / dark switch (theme.js) ---------- */
+.theme-btn { display: inline-grid; place-items: center; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 8px; padding: 4px 7px; cursor: pointer; line-height: 0; }
+.theme-btn:hover { border-color: var(--accent); }
+.side-prefs { display: flex; gap: 6px; margin-top: 8px; }
+.side-prefs .lang-select { margin-top: 0; flex: 1; min-width: 0; }
+.side-foot .side-prefs .theme-btn { width: auto; margin-top: 0; padding: 4px 9px; }
+.wc-nav .theme-btn { color: #e2e8f0; border-color: rgba(255,255,255,.2); }
+.otp-qr svg { background: #fff; } /* QR codes must stay dark on white to scan */
+
+/* ---------- dark look ---------- */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1120;
+  --panel: #111a2b;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --line: #243046;
+  --accent: #60a5fa;
+  --accent-soft: rgba(96, 165, 250, .14);
+  --danger: #f87171;
+  --ok: #4ade80;
+  --side: #070b14;
+  --side-text: #cbd5e1;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 1px 3px rgba(0, 0, 0, .45);
+}
+html[data-theme="dark"] .btn,
+html[data-theme="dark"] .input,
+html[data-theme="dark"] select.input,
+html[data-theme="dark"] textarea.input,
+html[data-theme="dark"] .tag-filter,
+html[data-theme="dark"] .lang-select { background: #16213a; border-color: #2c3a55; }
+html[data-theme="dark"] .btn:hover { background: #1d2a47; }
+html[data-theme="dark"] .btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+html[data-theme="dark"] .btn.danger-solid { background: #dc2626; border-color: #dc2626; }
+html[data-theme="dark"] .btn.primary-soft { background: var(--accent-soft); border-color: rgba(96, 165, 250, .35); color: var(--accent); }
+html[data-theme="dark"] .btn.primary-soft:hover { background: rgba(96, 165, 250, .24); }
+html[data-theme="dark"] .btn.ghost,
+html[data-theme="dark"] .side-foot .lang-select,
+html[data-theme="dark"] .wc-nav .lang-select,
+html[data-theme="dark"] .input.wc-sel { background: transparent; border-color: rgba(255,255,255,.18); }
+html[data-theme="dark"] .btn.ghost:hover { background: rgba(255,255,255,.08); }
+html[data-theme="dark"] option { background: #111a2b; color: #e2e8f0; }
+html[data-theme="dark"] th { background: #0e1626; }
+html[data-theme="dark"] tr.selected td { background: rgba(96, 165, 250, .1); }
+html[data-theme="dark"] .pill.grey { background: #1e293b; }
+html[data-theme="dark"] .pill.red { background: rgba(248, 113, 113, .15); }
+html[data-theme="dark"] .pill.violet { background: rgba(167, 139, 250, .16); color: #c4b5fd; }
+html[data-theme="dark"] .book-item:hover,
+html[data-theme="dark"] .wc-item:hover { background: #172238; }
+html[data-theme="dark"] .modal,
+html[data-theme="dark"] .wc-panel { background: var(--panel); border: 1px solid var(--line); }
+html[data-theme="dark"] .login-wrap { background: radial-gradient(1200px 600px at 10% -10%, rgba(37, 99, 235, .22) 0, transparent 60%), var(--bg); }
+html[data-theme="dark"] .demo-note,
+html[data-theme="dark"] .bulk strong { color: #bfdbfe; }
+html[data-theme="dark"] code { background: #1e293b; }
+html[data-theme="dark"] pre { background: #060a12; border: 1px solid var(--line); }
+html[data-theme="dark"] .banner { background: rgba(251, 146, 60, .1); border-color: rgba(251, 146, 60, .35); color: #fdba74; }
+html[data-theme="dark"] .import-done { background: rgba(74, 222, 128, .08); border-color: rgba(74, 222, 128, .3); }
+html[data-theme="dark"] .import-done > strong { color: #86efac; }
+html[data-theme="dark"] .wc-chat .msg { background: #1e293b; }
+html[data-theme="dark"] .wc-chat .msg.me { background: #2563eb; }
+html[data-theme="dark"] .pmark.github { background: #374151; }
+html[data-theme="dark"] .key-mark svg { color: #fbbf24; }
+html[data-theme="dark"] .toast { background: #1e293b; border: 1px solid #334155; }
+html[data-theme="dark"] .nav a.active { background: rgba(37, 99, 235, .35); }

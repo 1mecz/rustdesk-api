@@ -8,6 +8,7 @@ A self-hosted companion to the official open-source RustDesk Server (`hbbs` / `h
 - **API for the RustDesk apps** – sign-in (password, one-time code, GitHub / Google / OIDC), personal and shared address books, device and user lists, device heartbeat and connection logs.
 - **Web client** (`/webclient/`) – connect to a remote computer straight from the browser: picture, mouse, keyboard, clipboard, sound, chat, monitor switch, Ctrl+Alt+Del, lock screen, block input, restart, saved passwords and one-off share links. Connect **with the password** or **ask the remote user to accept**.
 - **Languages:** English, Czech, German, Polish, Spanish (switch in the sidebar, the web client's top bar and on the sign-in page; the default follows the browser).
+- **Light and dark look** – follows the system setting; the moon / sun button next to the language switch changes it.
 
 Own code and own look; feature-wise it matches lejianwen/rustdesk-api + rustdesk-api-web. No runtime npm dependencies on the server.
 
@@ -64,7 +65,21 @@ In the Docker proxy variants the admin runs in the proxy network and reaches `hb
 
 ## Two-factor authentication (OTP)
 
-Every user can turn it on in **My account → Two-factor authentication**: scan the QR code with Google Authenticator, Microsoft Authenticator, Aegis, 2FAS… and confirm with the first code. From then on the password alone is not enough – the admin, the web client and the **RustDesk app** ask for the 6-digit code (the app shows its own code dialog). An admin can switch it off for a user who lost the phone (Users → edit). Sign-in through GitHub / Google / OIDC is left to the provider's own 2FA.
+Every user can turn it on in **My account → Two-factor authentication**: scan the QR code with Google Authenticator, Microsoft Authenticator, Aegis, 2FAS… and confirm with the first code. From then on the password alone is not enough – the admin, the web client and the **RustDesk app** ask for the 6-digit code (the app shows its own code dialog). An admin can switch it off for a user who lost the phone (Users → shield button). Sign-in through GitHub / Google / OIDC is left to the provider's own 2FA.
+
+### Locked out? Rescue commands
+
+Run on the server (they work while the admin is running, and also when it is stopped):
+
+```bash
+docker compose exec admin node server/cli.mjs otp-off admin          # turn off OTP for "admin"
+docker compose exec admin node server/cli.mjs password admin         # new random password (or: password admin MyNewPass)
+docker compose exec admin node server/cli.mjs admin jana             # make "jana" an admin and unblock her
+docker compose exec admin node server/cli.mjs unlock                 # lift the 5-minute block after too many wrong passwords
+docker compose exec admin node server/cli.mjs users                  # list accounts (admin, OTP, blocked)
+```
+
+Without Docker: `node server/cli.mjs …` in the project folder.
 
 ## Backup & restore
 

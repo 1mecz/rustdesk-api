@@ -8,6 +8,7 @@ Vlastní server k oficiálnímu otevřenému RustDesk Serveru (`hbbs` / `hbbr`):
 - **API pro aplikace RustDesk** – přihlášení (heslo, ověřovací kód, GitHub / Google / OIDC), osobní i sdílené adresáře, seznam zařízení a uživatelů, hlášení zařízení a záznamy připojení.
 - **Webový klient** (`/webclient/`) – připojení k počítači přímo z prohlížeče: obraz, myš, klávesnice, schránka, zvuk, chat, výběr monitoru, Ctrl+Alt+Del, zamčení obrazovky, blokace vstupu, restart, uložená hesla a sdílené odkazy. Připojení **s heslem** nebo **žádostí o přijetí**.
 - **Jazyky:** angličtina, čeština, němčina, polština, španělština (přepínač vlevo dole, nahoře ve webovém klientovi a na přihlašovací stránce; výchozí podle prohlížeče).
+- **Světlý i tmavý vzhled** – podle nastavení systému; přepíná se tlačítkem s měsícem / sluncem vedle volby jazyka.
 
 Vlastní kód i vzhled; funkcemi odpovídá lejianwen/rustdesk-api + rustdesk-api-web. Server nemá žádné npm závislosti za běhu.
 
@@ -60,7 +61,21 @@ U variant s proxy v Dockeru běží administrace v síti proxy a k `hbbs`/`hbbr`
 
 ## Dvoufázové ověření (OTP)
 
-Každý si ho zapne v **Můj účet → Dvoufázové ověření**: naskenuje QR kód do Google Authenticator, Microsoft Authenticator, Aegis, 2FAS… a potvrdí prvním kódem. Pak administrace, webový klient i **aplikace RustDesk** chtějí kromě hesla i 6místný kód. Správce ho může uživateli vypnout (ztracený telefon) v Uživatelé → upravit. Přihlášení přes GitHub / Google / OIDC se řídí ověřením u poskytovatele.
+Každý si ho zapne v **Můj účet → Dvoufázové ověření**: naskenuje QR kód do Google Authenticator, Microsoft Authenticator, Aegis, 2FAS… a potvrdí prvním kódem. Pak administrace, webový klient i **aplikace RustDesk** chtějí kromě hesla i 6místný kód. Správce ho může uživateli vypnout (ztracený telefon) v Uživatelé tlačítkem se štítem. Přihlášení přes GitHub / Google / OIDC se řídí ověřením u poskytovatele.
+
+### Zamkl jsem se? Záchranné příkazy
+
+Spouští se na serveru (fungují, když administrace běží, i když je vypnutá):
+
+```bash
+docker compose exec admin node server/cli.mjs otp-off admin          # vypne OTP účtu "admin"
+docker compose exec admin node server/cli.mjs password admin         # nové náhodné heslo (nebo: password admin MojeNoveHeslo)
+docker compose exec admin node server/cli.mjs admin jana             # z "jana" udělá správce a odblokuje ji
+docker compose exec admin node server/cli.mjs unlock                 # zruší 5minutovou blokaci po špatných heslech
+docker compose exec admin node server/cli.mjs users                  # seznam účtů (správce, OTP, zablokovaní)
+```
+
+Bez Dockeru: `node server/cli.mjs …` ve složce projektu.
 
 ## Záloha a obnova
 

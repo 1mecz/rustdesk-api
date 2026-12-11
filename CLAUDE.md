@@ -40,6 +40,11 @@ ssh://git@gitlab.mservers.cz:9022/mservers/my-docker-projects/rustdesk-api.git (
 - Aplikace RustDesk: první `/api/login` vrátí `{type:'tfa_check', tfa_type:'totp', secret}`, aplikace pošle `{type:'tfa_code', tfaCode|verificationCode, secret}` bez hesla → `tfaPending` mapa (5 min). Živě s aplikací zatím neověřeno.
 - QR kód: `src/vendor/qr.js` (qrcode-generator) → esbuild → `dist/assets/qr.js`, app.js ho načítá dynamicky.
 
+- Záchranné příkazy `server/cli.mjs` (users, otp-off, password, admin, unlock; logika v `server/cli-commands.mjs`): běží-li server, jdou přes `POST /cli-api/<příkaz>` s hlavičkou `X-Cli-Key` = obsah `data/.cli-key` (náhodný při každém startu, 0600) – jinak by server změnu v data.json přepsal. Když server neběží, CLI upraví data.json přímo. V Dockeru `docker compose exec admin node server/cli.mjs …`.
+
+## Vzhled
+- Světlý/tmavý režim: `html[data-theme]`, `theme-boot.js` (klasický skript v `<head>`, bez bílého probliknutí) + `theme.js` (tlačítko). localStorage `rd.theme`, bez volby podle systému. Tmavé barvy = blok na konci style.css (proměnné + přebití napevno zadaných barev). Nová barva napevno → doplnit i tmavou variantu. QR kód má vždy bílé pozadí.
+
 ## Záloha a obnova, nastavení
 - `data/backups/`: `data-YYYY-MM-DD.json` (auto, 7 dní), `rucni-*`, `pred-obnovou-*`, `pred-prevodem-*`. Ops backupList/Now/Download/Delete/Restore + `restoreUpload` (raw tělo, routováno před readBody). Obnova nahradí db na místě, záloha bez aktivního správce se odmítne. Jméno souboru validuje `/^[\w.-]+\.json$/`.
 - „Server a připojení“ má pro správce záložky (connection / backup / import); záložky se vkládají na značku `<!--tabs-->` za page-head. `#/import` přesměruje na `#/server?tab=import`.

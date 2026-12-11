@@ -2,6 +2,7 @@
 import { createStore } from '../store.js';
 import { Session, decoderSupport, MOUSE, ControlKey } from './session.js';
 import { startI18n, langSelect, bindLangSelect, locale, t as T } from '../i18n.js';
+import { applyTheme, themeButton, bindThemeButton } from '../theme.js';
 
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal-root');
@@ -82,6 +83,7 @@ window.addEventListener('hashchange', () => render());
 const wsBase = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
 
 async function start() {
+  applyTheme();
   startI18n();
   store = await createStore();
   try { me = await store.call('me'); } catch { me = null; }
@@ -103,10 +105,11 @@ async function render() {
 
 function topbar(extra = '') {
   return `<header class="wc-top"><a class="brand" href="#/">${logo}<span>Vzdálená plocha</span><span class="wc-sub">Webový klient</span></a>${extra}
-    <nav class="wc-nav">${me ? `<span class="wc-who">${esc(me.name)}</span>` : ''}${langSelect('wc-lang')}<a href="/" class="btn small ghost">Administrace</a>${me ? '<button class="btn small ghost" data-logout>Odhlásit</button>' : ''}</nav></header>`;
+    <nav class="wc-nav">${me ? `<span class="wc-who">${esc(me.name)}</span>` : ''}${langSelect('wc-lang')}${themeButton('wc-theme')}<a href="/" class="btn small ghost">Administrace</a>${me ? '<button class="btn small ghost" data-logout>Odhlásit</button>' : ''}</nav></header>`;
 }
 function bindTop() {
   bindLangSelect($app);
+  bindThemeButton($app);
   const lo = $app.querySelector('[data-logout]');
   if (lo) lo.onclick = async () => { await store.call('logout').catch(() => {}); me = null; cfg = null; render(); };
 }
