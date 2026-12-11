@@ -17,6 +17,7 @@ import {
 import { createOauth } from './oauth.mjs';
 import { bcryptVerify } from './bcrypt.mjs';
 import { importLejianwen } from './import-lejianwen.mjs';
+import { runCliCommand } from './cli-commands.mjs';
 import os from 'node:os';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -701,9 +702,28 @@ export async function createApp({ dataDir = path.resolve(process.cwd(), 'data'),
     fs.createReadStream(f).pipe(res);
   }
 
+  // Rescue commands from the server's shell (server/cli.mjs). Only someone who can read the data folder
+  // knows the key, so this works for `docker compose exec` but not from outside.
+  const cliKeyFile = path.join(dataDir, '.cli-key');
+  const cliKey = crypto.randomBytes(32).toString('hex');
+  try { fs.writeFileSync(cliKeyFile, cliKey, { mode: 0o600 }); } catch (e) { log('Nelze zapsat ' + cliKeyFile + ': ' + e.message); }
+  const cliApi = async (req, res, url) => {
+    const given = Buffer.from(String(req.headers['x-cli-key'] || ''));
+    if (req.method !== 'POST' || given.length !== cliKey.length || !crypto.timingSafeEqual(given, Buffer.from(cliKey))) return send(res, 404, { error: 'Nenalezeno.' });
+    const body = await readBody(req);
+    try {
+      const r = await runCliCommand(db, hasher, url.pathname.slice('/cli-api/'.length), Array.isArray(body.args) ? body.args.map(String) : [], { unlock: () => fails.clear() });
+      if (r.changed) save();
+      return send(res, 200, { text: r.text });
+    } catch (e) {
+      return send(res, 400, { error: e.message });
+    }
+  };
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
+      if (url.pathname.startsWith('/cli-api/')) return await cliApi(req, res, url);
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return await rustdeskApi(req, res, url);
       if (url.pathname.startsWith('/admin-api/')) return await adminApi(req, res, url);
       return serveStatic(req, res, url);

@@ -812,12 +812,16 @@ async function viewUsers() {
         <td>${u.status === 0 ? '<span class="pill red">zablokován</span>' : u.isAdmin ? '<span class="pill">správce</span>' : '<span class="pill grey">uživatel</span>'}${u.otp ? ' <span class="pill violet" title="Dvoufázové ověření zapnuto">OTP</span>' : ''}</td>
         <td class="hide-sm">${u.books}</td>
         <td class="hide-sm muted">${ago(u.lastLogin)}</td>
-        <td class="actions"><button class="btn icon small" data-edit="${esc(u.id)}" title="Upravit">${icon('edit')}</button>
+        <td class="actions">${u.otp ? `<button class="btn icon small" data-otp-off="${esc(u.id)}" title="Vypnout dvoufázové ověření (OTP)">${icon('shield')}</button>` : ''}<button class="btn icon small" data-edit="${esc(u.id)}" title="Upravit">${icon('edit')}</button>
           ${u.id !== me.id ? `<button class="btn icon small danger" data-del="${esc(u.id)}" title="Smazat">${icon('trash')}</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div></div>`;
   const bind = (root) => {
     root.querySelector('[data-new]').onclick = () => userForm(null, groups);
     root.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => userForm(users.find((u) => u.id === b.dataset.edit), groups));
+    root.querySelectorAll('[data-otp-off]').forEach((b) => b.onclick = () => {
+      const u = users.find((x) => x.id === b.dataset.otpOff);
+      confirmBox('Vypnout dvoufázové ověření', `Uživatel ${u.name} se pak přihlásí jen heslem. Ověření si může znovu zapnout v Můj účet.`, () => call('otpReset', u.id), 'Vypnout');
+    });
     root.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => {
       const u = users.find((x) => x.id === b.dataset.del);
       confirmBox('Smazat uživatele', `Smazat uživatele ${u.name} i s jeho adresáři?`, () => call('deleteUser', u.id));

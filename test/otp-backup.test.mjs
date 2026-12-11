@@ -5,6 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/server.mjs';
 import { totpCode } from '../src/core.js';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+const execFileP = promisify(execFile);
+const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rdotp-'));
 const { server } = await createApp({ dataDir, adminPassword: 'tajne123', log: () => {} });
@@ -25,7 +30,7 @@ const ok = async (name, args, token) => {
 const step = () => Math.floor(Date.now() / 30000);
 
 try {
-  const tok = (await ok('login', ['admin', 'tajne123'])).token;
+  let tok = (await ok('login', ['admin', 'tajne123'])).token;
 
   // ---- 2FA in the admin ----
   const setup = await ok('otpSetup', [], tok);
@@ -41,6 +46,25 @@ try {
   assert.ok((await ok('login', ['admin', 'tajne123', 'web', used])).token);
   assert.equal((await admin('login', ['admin', 'tajne123', 'web', used])).status, 401, 'a code works only once');
   assert.equal((await admin('login', ['admin', 'spatne', 'web', totpCode(setup.secret, step() + 1)])).status, 401, 'code does not replace the password');
+
+  // ---- rescue from the shell: node server/cli.mjs (talks to the running server) ----
+  assert.equal((await fetch(base + '/cli-api/users', { method: 'POST', headers: { 'X-Cli-Key': 'x'.repeat(64) } })).status, 404, 'wrong key');
+  const cli = (...a) => execFileP(process.execPath, [path.join(appDir, 'server/cli.mjs'), ...a], { env: { ...process.env, DATA_DIR: dataDir, PORT: String(server.address().port), HOST: '127.0.0.1' } });
+  assert.match((await cli('users')).stdout, /admin\s+správce\s+OTP zapnuté/);
+  await assert.rejects(cli('otp-off', 'nikdo'), /neexistuje/);
+  assert.match((await cli('otp-off', 'admin')).stdout, /vypnuté/);
+  assert.ok((await ok('login', ['admin', 'tajne123'])).token, 'password alone works again');
+  assert.match((await cli('password', 'admin', 'nove1234')).stdout, /nove1234/);
+  assert.equal((await admin('login', ['admin', 'tajne123'])).status, 401);
+  assert.ok((await ok('login', ['admin', 'nove1234'])).token);
+  assert.match((await cli('password', 'admin', 'tajne123')).stdout, /tajne123/);
+  // server stopped → edits data.json directly
+  const offDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rdcli-'));
+  fs.copyFileSync(path.join(dataDir, 'data.json'), path.join(offDir, 'data.json'));
+  const offRun = await execFileP(process.execPath, [path.join(appDir, 'server/cli.mjs'), 'admin', 'admin'], { env: { ...process.env, DATA_DIR: offDir } });
+  assert.match(offRun.stdout, /Server neběžel/);
+  fs.rmSync(offDir, { recursive: true, force: true });
+  tok = (await ok('login', ['admin', 'tajne123'])).token; // "password" signed the old sessions out
 
   // ---- 2FA in the RustDesk app (/api/login -> tfa_check -> tfa_code) ----
   await ok('saveUser', [{ username: 'petr', password: 'petr1234', name: 'Petr' }], tok);
