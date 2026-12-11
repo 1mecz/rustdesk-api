@@ -10,6 +10,9 @@ Vlastní webová administrace + API server pro RustDesk (náhrada za lejianwen/r
 - `build.mjs` – kopíruje do `dist/` (assety v `dist/assets/`); index.html také do `login/`, `platform/`, `features/copilot/`, `lejianwen/rustdesk-api/` (cesty kontrolované Craft Anything).
 - `test/server.test.mjs` – end-to-end test serveru (`npm test`).
 
+## Repo
+ssh://git@gitlab.mservers.cz:9022/mservers/my-docker-projects/rustdesk-api.git (větev `main`). `dist/`, `data/`, `.shots/` jsou v .gitignore.
+
 ## Stack
 Node 18+ (ESM), žádné npm závislosti. Data: `data/data.json` (atomický zápis). Hesla scrypt. Tokeny v DB.
 
