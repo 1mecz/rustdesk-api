@@ -6,7 +6,7 @@ Vlastní server k oficiálnímu otevřenému RustDesk Serveru (`hbbs` / `hbbr`):
 
 - **Webová administrace** – uživatelé a skupiny, **adresáře a kontakty** (štítky, hromadné úpravy, sdílení s lidmi a skupinami: čtení / úpravy / plná správa), **zařízení** a skupiny zařízení, **záznamy** (připojení, přenosy souborů, přihlášení) se vzdáleným odpojením, sdílené odkazy, přihlášení přes GitHub / Google / OIDC, **dvoufázové ověření (OTP)**, **záloha a obnova** a **převod z lejianwen/rustdesk-api**.
 - **API pro aplikace RustDesk** – přihlášení (heslo, ověřovací kód, GitHub / Google / OIDC), osobní i sdílené adresáře, seznam zařízení a uživatelů, hlášení zařízení a záznamy připojení.
-- **Webový klient** (`/webclient/`) – připojení k počítači přímo z prohlížeče: obraz, myš, klávesnice, schránka, zvuk, chat, výběr monitoru, Ctrl+Alt+Del, zamčení obrazovky, blokace vstupu, restart, uložená hesla a sdílené odkazy. Připojení **s heslem** nebo **žádostí o přijetí**.
+- **Webový klient** (`/webclient/`) – připojení k počítači přímo z prohlížeče: obraz, myš, klávesnice (i celá klávesnice na obrazovce s českým / anglickým rozložením a zkratkami na jedno kliknutí), schránka, zvuk, chat, výběr monitoru, Ctrl+Alt+Del, zamčení obrazovky, blokace vstupu, restart, uložená hesla a sdílené odkazy. Připojení **s heslem** nebo **žádostí o přijetí**.
 - **Jazyky:** angličtina, čeština, němčina, polština, španělština (přepínač vlevo dole, nahoře ve webovém klientovi a na přihlašovací stránce; výchozí podle prohlížeče).
 - **Světlý i tmavý vzhled** – podle nastavení systému; přepíná se tlačítkem s měsícem / sluncem vedle volby jazyka.
 

@@ -3,6 +3,7 @@ import { createStore } from '../store.js';
 import { Session, decoderSupport, MOUSE, ControlKey } from './session.js';
 import { startI18n, langSelect, bindLangSelect, locale, t as T } from '../i18n.js';
 import { applyTheme, themeButton, bindThemeButton } from '../theme.js';
+import { createKeyboard } from './keyboard.js';
 
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal-root');
@@ -255,7 +256,7 @@ function startSession(o) {
         <select class="input wc-sel" data-scale title="Velikost obrazu"><option value="fit">Přizpůsobit</option><option value="1">Skutečná velikost</option></select>
         <select class="input wc-sel hide-sm" data-quality title="Kvalita obrazu"><option value="balanced">Vyvážená</option><option value="best">Nejlepší</option><option value="low">Úsporná</option></select>
         ${o.viewOnly ? '<span class="pill grey">jen sledování</span>' : `<button class="btn small ghost" data-cad title="Odeslat Ctrl+Alt+Del">Ctrl+Alt+Del</button>
-        <button class="btn icon small ghost" data-keys title="Klávesy a zkratky">${icon('keyboard')}</button>
+        <button class="btn icon small ghost" data-keys title="Klávesnice a zkratky" aria-pressed="false">${icon('keyboard')}</button>
         <button class="btn icon small ghost" data-paste title="Vložit text do vzdáleného počítače">${icon('clip')}</button>`}
         <span class="wc-sep"></span>
         <button class="btn icon small ghost" data-refresh title="Obnovit obraz">${icon('refresh')}</button>
@@ -275,6 +276,7 @@ function startSession(o) {
       <div class="wc-overlay" data-overlay><div class="wc-spinner"></div><div data-status>Připojuji…</div></div>
       <input class="wc-ime" data-ime autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Psaní na vzdálený počítač">
     </div>
+    <div class="wc-kbd" data-kbd hidden></div>
     <aside class="wc-panel" data-panel hidden></aside>
   </div>`;
   const $ = (s) => $app.querySelector(s);
@@ -287,6 +289,7 @@ function startSession(o) {
   $('[data-scale]').value = scale;
   $('[data-quality]').value = prefs.quality || 'balanced';
   let disp = null;
+  let kbdClose = () => {};
   const chatLog = [];
   let lastClipboard = '';
 
@@ -379,6 +382,7 @@ function startSession(o) {
       canvas.hidden = true;
       $('[data-tools]').hidden = true;
       $('[data-end]').hidden = true; // nothing left to disconnect – the overlay offers "Připojit znovu"
+      kbdClose();
       showOverlay(`<div class="wc-end"><strong>${esc(reason)}</strong><div class="toolbar" style="justify-content:center;margin-top:14px"><button class="btn primary" data-again>${icon('refresh')} Připojit znovu</button>${o.shared ? '' : '<a class="btn" href="#/">Zpět na kontakty</a>'}</div></div>`, 'ended');
       const again = overlay.querySelector('[data-again]');
       if (again) again.onclick = () => startSession({ ...o, hash: s.o.hash, password: s.o.password });
@@ -410,19 +414,14 @@ function startSession(o) {
     submit: 'Odeslat',
     onSubmit: (fd) => { const t = fd.get('text'); if (fd.get('clip') === 'on') { s.sendClipboard(t); toast('Text je ve schránce vzdáleného počítače'); } else s.typeText(t); setTimeout(() => canvas.focus(), 0); },
   });
+  // full on-screen keyboard + shortcuts, docked under the picture
   const keys = $('[data-keys]');
-  if (keys) keys.onclick = () => {
-    const list = [
-      ['Windows / Start', () => s.pressKey(ControlKey.Meta)], ['Alt+Tab', () => s.pressKey(ControlKey.Tab, [ControlKey.Alt])], ['Alt+F4', () => s.pressKey(ControlKey.F4, [ControlKey.Alt])],
-      ['Esc', () => s.pressKey(ControlKey.Escape)], ['Print Screen', () => s.pressKey(ControlKey.Snapshot)], ['Ctrl+Shift+Esc', () => s.pressKey(ControlKey.Escape, [ControlKey.Control, ControlKey.Shift])],
-      ['Win+D (plocha)', () => s.key({ chr: 100, down: true, modifiers: [ControlKey.Meta] }) || s.key({ chr: 100, down: false, modifiers: [ControlKey.Meta] })],
-      ['Win+L (zamknout)', () => s.lockScreen()], ['Ctrl+Alt+Del', () => s.ctrlAltDel()],
-      ['F11', () => s.pressKey(ControlKey.F11)], ['F5', () => s.pressKey(ControlKey.F5)],
-      ...(matchMedia('(pointer: coarse)').matches ? [['Ukázat klávesnici', () => { const ime = $('[data-ime]'); ime.focus(); }]] : []),
-    ];
-    const f = modal({ title: 'Klávesy a zkratky', body: `<div class="wc-keys">${list.map(([t], i) => `<button type="button" class="btn" data-k="${i}">${esc(t)}</button>`).join('')}</div><div style="height:12px"></div>`, submit: '', cancel: 'Zavřít', onSubmit: () => {} });
-    f.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => { list[Number(b.dataset.k)][1](); $modal.innerHTML = ''; if (!b.textContent.includes('klávesnici')) canvas.focus(); });
-  };
+  if (keys) {
+    const kbd = createKeyboard({ s, mount: $('[data-kbd]'), icon, onResize: () => setTimeout(layout, 0), focus: () => canvas.focus(), ime: $('[data-ime]') });
+    kbd.onToggle((on) => { keys.classList.toggle('on', on); keys.setAttribute('aria-pressed', String(on)); });
+    keys.onclick = () => kbd.toggle();
+    kbdClose = () => kbd.close();
+  }
   const panel = $('[data-panel]');
   function openChat(force) {
     if (!panel.hidden && panel.dataset.kind === 'chat' && !force) { panel.hidden = true; return; }

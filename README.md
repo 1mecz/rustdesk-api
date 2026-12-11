@@ -6,7 +6,7 @@ A self-hosted companion to the official open-source RustDesk Server (`hbbs` / `h
 
 - **Web admin** – users and groups, **address books and contacts** (tags, bulk edits, sharing with people and groups as read / edit / full control), **devices** and device groups, **logs** (connections, file transfers, sign-ins) with remote disconnect, share links, sign-in with GitHub / Google / OIDC, **two-factor authentication (OTP)**, **backup & restore**, and **import from lejianwen/rustdesk-api**.
 - **API for the RustDesk apps** – sign-in (password, one-time code, GitHub / Google / OIDC), personal and shared address books, device and user lists, device heartbeat and connection logs.
-- **Web client** (`/webclient/`) – connect to a remote computer straight from the browser: picture, mouse, keyboard, clipboard, sound, chat, monitor switch, Ctrl+Alt+Del, lock screen, block input, restart, saved passwords and one-off share links. Connect **with the password** or **ask the remote user to accept**.
+- **Web client** (`/webclient/`) – connect to a remote computer straight from the browser: picture, mouse, keyboard (plus a full on-screen keyboard with Czech / US layout and one-click shortcuts), clipboard, sound, chat, monitor switch, Ctrl+Alt+Del, lock screen, block input, restart, saved passwords and one-off share links. Connect **with the password** or **ask the remote user to accept**.
 - **Languages:** English, Czech, German, Polish, Spanish (switch in the sidebar, the web client's top bar and on the sign-in page; the default follows the browser).
 - **Light and dark look** – follows the system setting; the moon / sun button next to the language switch changes it.
 

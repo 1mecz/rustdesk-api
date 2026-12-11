@@ -53,6 +53,9 @@ ssh://git@gitlab.mservers.cz:9022/mservers/my-docker-projects/rustdesk-api.git (
 - `deploy/`: nginx.conf, docker-compose.traefik.yml, docker-compose.nginx-proxy.yml (+ nginx-proxy-uploads.conf), kubernetes.yaml. Admin v bridge síti proxy → hbbs WS přes `host.docker.internal` (extra_hosts host-gateway).
 - README: `README.md` anglicky (výchozí), `README.cs/de/pl/es.md`. Obrázky `docs/img/*.png` – fotí se v demo režimu (puppeteer blokuje `/admin-api/`), jazyk en, ukázková data.
 
+## Klávesnice na obrazovce (src/webclient/keyboard.js)
+- Panel pod obrazem: pruh zkratek + celá klávesnice (hlavní blok v gridu 60 sloupců = 15 jednotek × 4, navigační blok, numerická). Rozložení CZ/EN jen určuje, jaké znaky se píšou: obyčejné znaky jdou jako text (`typeText`), takže nezáleží na rozložení druhé strany; s Ctrl/Alt/Win jako `chr` + modifikátory (u české řady čísel se posílá číslice). Modifikátory: 1. ťuk = jen pro další klávesu, 2. = zamknout, 3. = vypnout. Stav modifikátorů jsou čísla 0/1/2 – při porovnání s booleanem `!!`. Volby v localStorage `rd.wc.keyboard`.
+
 ## Ostatní záludnosti
 - Formuláře odesílat přes `once(form, handler)` (app.js i webclient/main.js): dvojí odeslání (dvojklik, Enter + klik) dřív změnilo heslo a druhý požadavek pak hlásil „Současné heslo nesouhlasí“; u OTP by druhý pokus spálil kód.
 - Sticky levé menu: `body { overflow-x: hidden }` dělá z body scroll kontejner a `position: sticky` přestane fungovat → na html `overflow-x: hidden`, na body `overflow-x: clip`, `.side { align-self: start }`.
