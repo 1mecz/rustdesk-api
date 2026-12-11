@@ -1,5 +1,6 @@
 # Official open-source RustDesk Server (hbbs = ID server, hbbr = relay) + this admin/API server.
 # Start: docker compose up -d     First admin password: docker compose logs admin
+# All three use the host network, so the web client bridge reaches hbbs/hbbr on 127.0.0.1:21118/21119.
 services:
   hbbs:
     image: rustdesk/rustdesk-server:latest
@@ -23,9 +24,13 @@ services:
     build: .
     volumes:
       - ./data:/data
-    ports:
-      - "21114:21114"
-    # environment:
-    #   ADMIN_PASSWORD: zvolte-si-heslo   # used only on the very first start
-    #   TRUST_PROXY: "1"                  # only if a reverse proxy (Caddy, nginx) with HTTPS sits in front
+    network_mode: host          # listens on port 21114
+    environment:
+      PORT: "21114"
+      # ADMIN_PASSWORD: zvolte-si-heslo   # used only on the very first start
+      # TRUST_PROXY: "1"                  # only if a reverse proxy (Caddy, nginx) with HTTPS sits in front
+      # HBBS_WS: 127.0.0.1:21118          # where the web client bridge finds hbbs (WebSocket port)
+      # HBBR_WS: 127.0.0.1:21119          # where the web client bridge finds hbbr (WebSocket port)
+    depends_on:
+      - hbbs
     restart: unless-stopped

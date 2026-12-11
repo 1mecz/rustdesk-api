@@ -1,13 +1,23 @@
 {
   "name": "rustdesk-admin",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Webová administrace a API server pro RustDesk (adresáře, kontakty, zařízení, uživatelé)",
+  "description": "Webová administrace, API server a webový klient pro RustDesk (adresáře, kontakty, zařízení, uživatelé, záznamy, vzdálené připojení z prohlížeče)",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test/server.test.mjs",
-    "server": "node server/server.mjs"
+    "test": "node test/server.test.mjs && node --no-warnings test/import.test.mjs",
+    "server": "node server/server.mjs",
+    "import-lejianwen": "node --no-warnings server/import-lejianwen.mjs"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "fzstd": "^0.1.1",
+    "tweetnacl": "^1.0.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
 }

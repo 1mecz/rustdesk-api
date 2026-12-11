@@ -1,25 +1,44 @@
 # CLAUDE.md
 
-Vlastní webová administrace + API server pro RustDesk (náhrada za lejianwen/rustdesk-api, napsaná od nuly bez čtení jeho kódu). Uživatel (nekóduje) chtěl vlastní server s webovou správou kontaktů a adresářů.
+Vlastní webová administrace + API server + webový klient pro RustDesk. Funkčně odpovídá lejianwen/rustdesk-api + rustdesk-api-web (uživatel jim nevěří – „čínský kód“), ale kód je vlastní; vzhled je vlastní (z první verze tohoto projektu). Uživatel nekóduje, komunikuje česky. ID/relay server = oficiální `rustdesk/rustdesk-server` (hbbs/hbbr).
 
 ## Struktura
-- `src/core.js` – veškerá datová logika a oprávnění; sdílí ji prohlížeč (demo) i server. Převody na formát adresáře aplikace RustDesk (`bookToClient` / `bookFromClient`, barvy štítků jako ARGB int).
-- `src/store.js` – volí backend: `/admin-api/ping` odpoví → server, jinak demo v localStorage (seed admin/admin, jana/jana).
-- `src/app.js`, `src/style.css`, `src/index.html` – UI (vanilla JS, hash routing `#/books` atd., česky). `/login` je zvláštní cesta.
-- `server/server.mjs` – Node http server bez závislostí: statika z `dist/`, `/admin-api/<op>` (POST `{args}` → `ops[op]`), RustDesk klientské API `/api/*`.
-- `build.mjs` – kopíruje do `dist/` (assety v `dist/assets/`); index.html také do `login/`, `platform/`, `features/copilot/`, `lejianwen/rustdesk-api/` (cesty kontrolované Craft Anything).
+- `src/core.js` – veškerá datová logika a oprávnění (`ops`), sdílí ji prohlížeč (demo) i server. DB v2: users, groups (skupiny uživatelů, `shared` = členové vidí zařízení navzájem), deviceGroups, books (`personal` = jeden osobní na uživatele, `shares` [{kind user|group, id, rule 1 čtení/2 úpravy/3 plná správa}]), devices, tokens, loginLogs, connLogs, fileLogs, shareLinks, oauth, settings. `migrateDb` převádí starší data. Pomocníci pro klientské API (contactToClient, auditConn, applyPresets…).
+- `src/store.js` – `/admin-api/ping` odpoví → server, jinak demo v localStorage (`rdadmin.demo.db.v2`, seed admin/admin, jana/jana).
+- `src/app.js`, `src/style.css`, `src/index.html` – administrace (vanilla JS, hash routing, česky).
+- `src/webclient/` – webový klient: `proto.js` (vlastní protobuf podle schémat), `session.js` (spojení přes hbbs/hbbr, šifrování, WebCodecs), `main.js` (UI), `sha256.js`. Bundluje esbuild do `dist/assets/webclient.js`, stránka `dist/webclient/index.html`.
+- `server/server.mjs` – Node http server bez runtime závislostí: statika z `dist/`, `/admin-api/<op>` (POST `{args}` → `ops[op]`), RustDesk API `/api/*`, OAuth callback, WebSocket most `/ws/id` → HBBS_WS, `/ws/relay` → HBBR_WS. `server/oauth.mjs` – GitHub/Google/OIDC (PKCE, discovery).
+- `build.mjs` – kopie do `dist/` + esbuild; index.html také do `login/`, `platform/`, `features/copilot/`, `lejianwen/rustdesk-api/` (cesty kontrolované Craft Anything).
 - `test/server.test.mjs` – end-to-end test serveru (`npm test`).
+
+## Stack
+Node 20+ (ESM). Runtime server bez npm závislostí; prohlížeč: tweetnacl, fzstd (bundlované); build: esbuild. Data `data/data.json` (atomický zápis, denní zálohy 7 dní). Hesla scrypt. Docker: 2-stage build, compose v `network_mode: host`.
 
 ## Repo
 ssh://git@gitlab.mservers.cz:9022/mservers/my-docker-projects/rustdesk-api.git (větev `main`). `dist/`, `data/`, `.shots/` jsou v .gitignore.
 
-## Stack
-Node 18+ (ESM), žádné npm závislosti. Data: `data/data.json` (atomický zápis). Hesla scrypt. Tokeny v DB.
+## Protokol RustDesk – ověřené záludnosti
+- Akce adresáře (`/api/ab/peer/add` …) a **audity** musí vracet **HTTP 200 s prázdným tělem**. Na audit s neprázdným tělem aplikace opakuje (10 s, 30 s) a další audity čekají ve frontě → záznamy chodily pozdě/bez jména. Audity mají `nonce` → server deduplikuje 5 min.
+- Audit připojení: `new` (ip, conn_id) → po přihlášení post bez action s `peer: [id, name]`, `type` → `close`. Heartbeat posílá `conns` jen při aktivních spojeních (každé 3 s); odpověď `{disconnect: [conn_id]}` spojení ukončí (zobrazí „Closed manually by web console“).
+- `/api/login` chyby jako HTTP 200 `{error}`; `/api/sysinfo` vrací text `SYSINFO_UPDATED`/`ID_NOT_FOUND`; heartbeat `{sysinfo: true}` vyžádá nové sysinfo.
+- Osobní adresář posílá aplikaci `hash` (ne heslo), sdílený `password`. Barvy štítků ARGB int.
+- Webový klient: hbbs u WebSocketu vždy vynutí relay. Rámec = jedna WS zpráva. Šifrování: box (klíč relace) + secretbox s nonce = LE čítač (zvlášť odesílání/příjem). Přihlášení sha256(sha256(heslo+salt)+challenge); uložený „hash“ = sha256(heslo+salt) v base64.
+- WebCodecs jen v zabezpečeném kontextu (HTTPS/localhost); crypto.subtle na http chybí → vlastní sha256.
+- CSS: globální `[hidden]{display:none !important}` (jinak `display:flex` přebije atribut hidden).
+- Protobuf dekodér: přeskakovat pole s nečekaným wire typem; pozor na `pos += varint()` (pořadí vyhodnocení).
 
-## Záludnosti
-- Klientské API implementuje jen **legacy adresář** (`POST /api/ab/get`, `POST /api/ab`); `/api/ab/*` vrací 404, aby nové verze aplikace přešly na legacy režim. S reálným klientem zatím neověřeno.
-- `/api/login` vrací chyby jako HTTP 200 s `{error}` (klient čte klíč `error`). `/api/sysinfo` vrací text `SYSINFO_UPDATED`.
-- Každý uživatel má v aplikaci jen jeden adresář (`synced: true`); ostatní adresáře jsou jen v administraci. Poznámky u kontaktů se při synchronizaci z aplikace zachovají.
-- Ochrana přihlášení: 10 špatných hesel z jedné IP → 5 min blokace (HTTP 429), jen v paměti. Za reverzní proxy nastavit `TRUST_PROXY=1` (pak se čte X-Forwarded-For); bez proxy to nezapínat, hlavička jde podvrhnout.
-- Docker obraz ověřen: `docker compose build admin` + spuštění odpovídá na `/admin-api/ping` a `/api/login`.
-- ID/relay server = oficiální `rustdesk/rustdesk-server` (hbbs/hbbr) v `docker-compose.yml`.
+## Jazyky (src/i18n.js, src/i18n-dict.js)
+- Stránky se píšou česky; pro en/de/pl/es MutationObserver přeloží textové uzly a atributy title/placeholder/aria-label podle slovníku klíčovaného českým textem (`{0}` = proměnná část, zachycené části se překládají rekurzivně; fallback dělí na ` · `, ` – `, `: `). confirm/alert jsou obalené. Jazyk v localStorage `rd.lang`.
+- Věty s HTML uvnitř (`<strong>`, `<code>`) psát přes `t('… {0} …', html)`, jinak se rozpadnou na úlomky a v němčině mají špatný slovosled. Nový český text = přidat do slovníku (všechny 4 jazyky). Prvky s `.no-i18n`, `.mono`, `code`, `textarea` se nepřekládají.
+
+## Převod z lejianwen (server/import-lejianwen.mjs)
+- Čte SQLite přes `node:sqlite` (Node ≥ 22.13, jinak chyba s vysvětlením); upload `/admin-api/importLejianwen` (raw tělo, jen správce, záloha `backups/pred-prevodem-*.json`). Hesla bcrypt (`server/bcrypt.mjs`, čisté JS) a md5(heslo+"rustdesk-api") se ověří a po přihlášení přepíšou na scrypt (`hasher.needsRehash`). Opakovaný převod nic nezdvojí (importKey u záznamů, sloučení podle jména). Test `test/import.test.mjs`.
+
+## Ostatní záludnosti
+- Kurzor ve webovém klientovi: po připojení pošle druhá strana dávku všech uložených `cursor_data` – nesmí se zobrazit poslední z nich (zasekl se kurzor „roztahování“). Dávka jen plní cache, aktuální tvar určí `cursor_id`. ID kurzorů jsou uint64 → čte se přesně (BigInt).
+- Konfigurační řetězec (Server a připojení) = base64url(JSON {host, relay, api, key}) pozpátku – formát importu/exportu v RustDesku.
+- Připojení „Požádat o přijetí“ = LoginRequest bez hesla (druhá strana ukáže dotaz); heslo lze poslat dodatečně na tomtéž spojení.
+- Ochrana přihlášení: 10 špatných hesel z IP → 5 min blokace (jen v paměti). Za proxy `TRUST_PROXY=1`, jinak ne (hlavička jde podvrhnout).
+- `DEBUG_API=1` vypisuje požadavky aplikací (hesla maskovaná) – takto se ladily audity.
+- Živý test (mimo repo, jen dočasně): hbbs/hbbr + kontejner Ubuntu s Xvfb a RustDesk 1.5.5 + puppeteer proti webovému klientovi. Ověřeno: připojení, obraz (AV1), psaní, uložené heslo, sdílený odkaz, audit se jménem, vzdálené odpojení.
+- Neimplementováno z originálu: LDAP, captcha (místo ní blokace IP), příkazy pro hbbs.

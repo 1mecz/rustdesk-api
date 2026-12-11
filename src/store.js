@@ -1,9 +1,9 @@
 // Picks the backend: the real server (when the page is served by server/server.mjs)
 // or a demo that keeps everything in this browser (localStorage).
-import { ApiError, emptyDb, createUser, login, userByToken, logout, ops, newId } from './core.js';
+import { ApiError, emptyDb, migrateDb, createUser, login, issueToken, userByToken, logout, ops, newId, sharedPeer, randomToken } from './core.js';
 
 const TOKEN_KEY = 'rdadmin.token';
-const DB_KEY = 'rdadmin.demo.db';
+const DB_KEY = 'rdadmin.demo.db.v2';
 
 // Demo only: not real security, the data never leaves the browser.
 const demoHasher = {
@@ -43,7 +43,37 @@ async function seedDemo() {
     { id: '234567891', uuid: '', hostname: 'mama-ntb', username: 'mama', os: 'Windows 10', version: '1.3.2', cpu: 'Intel Core i3', memory: '8 GB', note: '', userId: admin.id, firstSeen: now - 7e8, lastSeen: now - 3 * 864e5 },
     { id: '789123456', uuid: '', hostname: 'JANA-PC', username: 'jana', os: 'Windows 11', version: '1.3.6', cpu: 'Intel Core i7', memory: '16 GB', note: '', userId: jana.id, firstSeen: now - 2e8, lastSeen: now - 6e5 },
   ];
-  db.settings = { idServer: 'rustdesk.example.cz', relayServer: 'rustdesk.example.cz', apiServer: 'https://rustdesk.example.cz', key: 'ukázkový-veřejný-klíč=' };
+  db.settings = { ...db.settings, idServer: 'rustdesk.example.cz', relayServer: 'rustdesk.example.cz', apiServer: 'https://rustdesk.example.cz', key: 'ukázkový-veřejný-klíč=', allowRegister: false, webClient: true };
+  migrateDb(db);
+  // groups, sharing, logs
+  const office = { id: newId('g'), name: 'Kancelář', note: 'Zaměstnanci vidí počítače kolegů', shared: true, createdAt: now };
+  db.groups.push(office);
+  jana.groupId = office.id;
+  const dgHome = { id: newId('dg'), name: 'Domácnost', note: '', createdAt: now };
+  const dgWork = { id: newId('dg'), name: 'Firma', note: '', createdAt: now };
+  db.deviceGroups.push(dgHome, dgWork);
+  db.devices.forEach((d) => { d.groupId = d.hostname === 'nas' || d.hostname === 'JANA-PC' ? dgWork.id : dgHome.id; });
+  const work = db.books.find((b) => b.name === 'Práce');
+  work.shares = [{ kind: 'group', id: office.id, rule: 2 }];
+  work.note = 'Sdíleno se skupinou Kancelář';
+  const ip = '192.0.2.';
+  db.loginLogs = [
+    { id: newId('l'), userId: admin.id, at: now - 36e5, ip: ip + '10', client: 'web', deviceId: '', platform: 'Firefox', method: 'heslo' },
+    { id: newId('l'), userId: admin.id, at: now - 864e5, ip: ip + '10', client: 'app', deviceId: '123456789', platform: 'Windows', method: 'heslo' },
+    { id: newId('l'), userId: jana.id, at: now - 2 * 864e5, ip: ip + '44', client: 'app', deviceId: '789123456', platform: 'Windows', method: 'heslo' },
+  ];
+  db.connLogs = [
+    { id: newId('c'), deviceId: '123456789', connId: 7, sessionId: '1', ip: ip + '10', peerId: '987654321', peerName: 'admin-ntb', type: 0, startedAt: now - 5 * 6e4, closedAt: 0 },
+    { id: newId('c'), deviceId: '456789123', connId: 3, sessionId: '2', ip: ip + '44', peerId: '789123456', peerName: 'JANA-PC', type: 1, startedAt: now - 3 * 36e5, closedAt: now - 3 * 36e5 + 9e5 },
+    { id: newId('c'), deviceId: '234567891', connId: 1, sessionId: '3', ip: ip + '10', peerId: 'web', peerName: 'web', type: 0, startedAt: now - 2 * 864e5, closedAt: now - 2 * 864e5 + 18e5 },
+  ];
+  db.fileLogs = [
+    { id: newId('f'), deviceId: '456789123', peerId: '789123456', peerName: 'JANA-PC', ip: ip + '44', direction: 'upload', path: '/home/root/zalohy', isFile: false, num: 3, files: [['faktury.zip', 5242880], ['smlouva.pdf', 182000], ['foto.jpg', 940000]], at: now - 3 * 36e5 + 3e5 },
+  ];
+  db.shareLinks = [
+    { id: newId('s'), token: randomToken(20), userId: admin.id, bookId: my.id, contactId: '123456789', password: 'ukazka', hash: '', viewOnly: true, createdAt: now - 36e5, expiresAt: now + 23 * 36e5 },
+  ];
+  db.oauth = [];
   return db;
 }
 
@@ -52,7 +82,7 @@ class DemoBackend {
   async load() {
     try {
       const raw = localStorage.getItem(DB_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) return migrateDb(JSON.parse(raw));
     } catch { /* corrupted: reseed */ }
     const db = await seedDemo();
     this.save(db);
@@ -65,11 +95,22 @@ class DemoBackend {
     const db = await this.load();
     const token = localStorage.getItem(TOKEN_KEY);
     if (name === 'login') {
-      const r = await login(db, demoHasher, args[0], args[1]);
+      const r = await login(db, demoHasher, args[0], args[1], { ip: 'tento prohlížeč', client: args[2] === 'webclient' ? 'webclient' : 'web', platform: navigator.userAgent.slice(0, 120) });
       localStorage.setItem(TOKEN_KEY, r.token);
       this.save(db);
       return ops.me(db, r.user);
     }
+    if (name === 'register') {
+      if (!db.settings.allowRegister) throw new ApiError(403, 'Registrace je vypnutá. Účet vám založí správce.');
+      const u = await createUser(db, demoHasher, args[0] || {});
+      localStorage.setItem(TOKEN_KEY, issueToken(db, u, { ip: 'tento prohlížeč', method: 'registrace' }));
+      this.save(db);
+      return ops.me(db, u);
+    }
+    if (name === 'publicInfo') return { allowRegister: !!db.settings.allowRegister, providers: db.oauth.map((o) => ({ name: o.name, label: o.label, kind: o.kind })), webClient: db.settings.webClient !== false };
+    if (name === 'sharedPeer') return sharedPeer(db, args[0]);
+    if (name === 'serverInfo') return { mode: 'demo', callback: location.origin + '/api/oidc/callback' };
+    if (name === 'oauthBindUrl') throw new ApiError(400, 'V ukázce se nelze propojit s poskytovatelem. Funguje to až na serveru.');
     if (name === 'logout') {
       logout(db, token);
       localStorage.removeItem(TOKEN_KEY);
@@ -79,6 +120,7 @@ class DemoBackend {
     const actor = userByToken(db, token);
     const fn = ops[name];
     if (!fn) throw new ApiError(404, 'Neznámá akce ' + name);
+    if (!Object.prototype.hasOwnProperty.call(ops, name)) throw new ApiError(404, 'Neznámá akce ' + name);
     const needsHasher = name === 'saveUser' || name === 'changePassword';
     const result = needsHasher ? await fn(db, actor, demoHasher, ...args) : await fn(db, actor, ...args);
     this.save(db);
@@ -98,7 +140,7 @@ class ServerBackend {
     let body = null;
     try { body = await res.json(); } catch { /* empty */ }
     if (!res.ok) throw new ApiError(res.status, (body && body.error) || 'Chyba serveru (' + res.status + ')');
-    if (name === 'login' && body && body.token) {
+    if ((name === 'login' || name === 'register') && body && body.token) {
       localStorage.setItem(TOKEN_KEY, body.token);
       return body.user;
     }
@@ -107,6 +149,9 @@ class ServerBackend {
   }
   async reset() {}
 }
+
+export function setToken(t) { localStorage.setItem(TOKEN_KEY, t); }
+export function getToken() { return localStorage.getItem(TOKEN_KEY); }
 
 export async function createStore() {
   try {
