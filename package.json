@@ -1,0 +1,13 @@
+{
+  "name": "rustdesk-admin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Webová administrace a API server pro RustDesk (adresáře, kontakty, zařízení, uživatelé)",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/server.test.mjs",
+    "server": "node server/server.mjs"
+  },
+  "engines": { "node": ">=18" }
+}

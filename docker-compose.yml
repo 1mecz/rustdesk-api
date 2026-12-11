@@ -1,0 +1,31 @@
+# Official open-source RustDesk Server (hbbs = ID server, hbbr = relay) + this admin/API server.
+# Start: docker compose up -d     First admin password: docker compose logs admin
+services:
+  hbbs:
+    image: rustdesk/rustdesk-server:latest
+    command: hbbs
+    volumes:
+      - ./rustdesk-data:/root
+    network_mode: host
+    depends_on:
+      - hbbr
+    restart: unless-stopped
+
+  hbbr:
+    image: rustdesk/rustdesk-server:latest
+    command: hbbr
+    volumes:
+      - ./rustdesk-data:/root
+    network_mode: host
+    restart: unless-stopped
+
+  admin:
+    build: .
+    volumes:
+      - ./data:/data
+    ports:
+      - "21114:21114"
+    # environment:
+    #   ADMIN_PASSWORD: zvolte-si-heslo   # used only on the very first start
+    #   TRUST_PROXY: "1"                  # only if a reverse proxy (Caddy, nginx) with HTTPS sits in front
+    restart: unless-stopped
