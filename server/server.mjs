@@ -363,7 +363,7 @@ export async function createApp({ dataDir = path.resolve(process.cwd(), 'data'),
         d.conns = conns;
         // close logs of connections the device no longer reports (in case the "close" audit got lost)
         for (const c of db.connLogs) {
-          if (c.deviceId === id && !c.closedAt && !conns.includes(c.connId) && Date.now() - c.startedAt > 60000) c.closedAt = Date.now();
+          if (c.deviceId === id && !c.closedAt && !conns.includes(c.connId) && Date.now() - c.startedAt > 20000) c.closedAt = Date.now();
         }
         if (d.kick && d.kick.length) { out.disconnect = d.kick; d.kick = []; }
         if (user && !d.userId) d.userId = user.id;

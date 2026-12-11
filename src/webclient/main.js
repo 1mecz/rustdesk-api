@@ -362,6 +362,7 @@ function startSession(o) {
     closed: (reason) => {
       canvas.hidden = true;
       $('[data-tools]').hidden = true;
+      $('[data-end]').hidden = true; // nothing left to disconnect – the overlay offers "Připojit znovu"
       showOverlay(`<div class="wc-end"><strong>${esc(reason)}</strong><div class="toolbar" style="justify-content:center;margin-top:14px"><button class="btn primary" data-again>${icon('refresh')} Připojit znovu</button>${o.shared ? '' : '<a class="btn" href="#/">Zpět na kontakty</a>'}</div></div>`, 'ended');
       const again = overlay.querySelector('[data-again]');
       if (again) again.onclick = () => startSession({ ...o, hash: s.o.hash, password: s.o.password });

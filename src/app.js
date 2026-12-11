@@ -101,9 +101,13 @@ async function copy(text, msg = 'Zkopírováno') {
 
 const webClientUrl = (id, bookId) => `/webclient/#/connect/${encodeURIComponent(id)}${bookId ? '?book=' + encodeURIComponent(bookId) : ''}`;
 const shareUrl = (token) => `${location.origin}/webclient/#/share/${token}`;
+// A real link (target=_blank) – browsers never block it as a pop-up, unlike window.open with a features string.
+const wcLink = (id, bookId, cls, label = '') => `<a class="btn small ${cls}" href="${esc(webClientUrl(id, bookId))}" target="_blank" rel="noopener" title="Připojit v prohlížeči">${icon('globe')}${label}</a>`;
 function openWebClient(id, bookId) {
   if (pub.webClient === false) return toast('Webový klient je v nastavení serveru vypnutý.', true);
-  window.open(webClientUrl(id, bookId), '_blank', 'noopener');
+  const w = window.open(webClientUrl(id, bookId), '_blank');
+  if (w) w.opener = null;
+  else location.href = webClientUrl(id, bookId); // pop-up blocked → open in this tab
 }
 
 function modal({ title, body, submit = 'Uložit', danger = false, wide = false, onSubmit, cancel = 'Zrušit' }) {
@@ -250,7 +254,6 @@ async function render() {
   if (reset) reset.onclick = async () => { await store.reset(); me = null; state.bookId = null; goLogin(); toast('Ukázková data obnovena'); };
   const main = $app.querySelector('.main');
   bindPager(main);
-  main.querySelectorAll('[data-wc]').forEach((b) => b.onclick = (e) => { e.preventDefault(); openWebClient(b.dataset.wc, b.dataset.book); });
   main.querySelectorAll('[data-copy]').forEach((b) => b.onclick = () => copy(b.dataset.copy));
   if (content.bind) content.bind(main);
 }
@@ -324,7 +327,7 @@ async function viewHome() {
         <div class="toolbar"><input class="input mono" name="id" placeholder="např. 123456789" inputmode="numeric" autocomplete="off"><button class="btn primary">${icon('play')} Připojit</button></div></form>` : ''}
       <div class="grid-2">
         <div class="card"><div class="card-head"><h2>Naposledy viděná zařízení</h2><a href="#/devices" class="btn small">Vše</a></div>
-          ${devices.length ? `<div class="table-wrap"><table><tbody>${devices.slice(0, 6).map((d) => `<tr><td class="name-cell"><strong><span class="dot ${d.online ? 'on' : ''}"></span>${esc(d.hostname || d.id)}</strong><small class="mono">${esc(d.id)}</small></td><td class="muted hide-sm">${esc(d.os)}</td><td class="muted">${d.online ? 'online' : ago(d.lastSeen)}</td><td class="actions">${pub.webClient !== false ? `<button class="btn icon small" data-wc="${esc(d.id)}" title="Připojit v prohlížeči">${icon('globe')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Zatím se nepřihlásilo žádné zařízení.</div>'}
+          ${devices.length ? `<div class="table-wrap"><table><tbody>${devices.slice(0, 6).map((d) => `<tr><td class="name-cell"><strong><span class="dot ${d.online ? 'on' : ''}"></span>${esc(d.hostname || d.id)}</strong><small class="mono">${esc(d.id)}</small></td><td class="muted hide-sm">${esc(d.os)}</td><td class="muted">${d.online ? 'online' : ago(d.lastSeen)}</td><td class="actions">${pub.webClient !== false ? wcLink(d.id, '', 'icon') : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Zatím se nepřihlásilo žádné zařízení.</div>'}
         </div>
         <div class="card"><div class="card-head"><h2>Adresáře</h2><a href="#/books" class="btn small">Spravovat</a></div>
           ${books.length ? `<div class="table-wrap"><table><tbody>${books.map((b) => `<tr><td class="name-cell"><strong>${esc(b.name)}</strong><small>${b.mine ? '' : esc(b.owner) + ' · '}${nKont(b.count)}</small></td><td class="actions">${bookPills(b)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Žádné adresáře.</div>'}
@@ -395,7 +398,7 @@ async function viewBooks() {
             <td class="mono">${esc(c.id)}</td>
             <td class="hide-sm muted">${esc(c.platform || '—')}</td>
             <td class="hide-sm">${c.tags.map((t) => `<span class="tag" style="${tagStyle(tagColor(t))}">${esc(t)}</span>`).join('')}</td>
-            <td class="actions">${pub.webClient !== false ? `<button class="btn small primary-soft" data-wc="${esc(c.id)}" data-book="${esc(book.id)}" title="Připojit v prohlížeči">${icon('globe')}<span class="hide-sm">Připojit</span></button>` : ''}
+            <td class="actions">${pub.webClient !== false ? wcLink(c.id, book.id, 'primary-soft', '<span class="hide-sm">Připojit</span>') : ''}
               <a class="btn icon small" href="rustdesk://${encodeURIComponent(c.id)}" title="Otevřít v aplikaci RustDesk">${icon('link')}</a>
               ${canEdit ? `<button class="btn icon small" data-share-link="${esc(c.id)}" title="Sdílet odkazem (bez účtu)">${icon('share')}</button>` : ''}
               <button class="btn icon small hide-sm" data-copy="${esc(c.id)}" title="Kopírovat ID">${icon('copy')}</button>
@@ -676,7 +679,7 @@ async function viewDevices() {
           <td class="hide-sm">${esc(d.groupName || '—')}</td>
           ${me.isAdmin ? `<td class="hide-sm">${esc(d.owner || '—')}</td>` : ''}
           <td>${d.online ? `<span class="pill">online</span>${d.conns ? ` <span class="pill violet" title="Právě se k němu někdo připojuje">připojeno ${d.conns}</span>` : ''}` : `<span class="pill grey">${ago(d.lastSeen)}</span>`}</td>
-          <td class="actions">${pub.webClient !== false ? `<button class="btn small primary-soft" data-wc="${esc(d.id)}" title="Připojit v prohlížeči">${icon('globe')}<span class="hide-sm">Připojit</span></button>` : ''}
+          <td class="actions">${pub.webClient !== false ? wcLink(d.id, '', 'primary-soft', '<span class="hide-sm">Připojit</span>') : ''}
             <button class="btn icon small" data-edit="${esc(d.id)}" title="Podrobnosti a poznámka">${icon('edit')}</button>
             <button class="btn icon small danger" data-del="${esc(d.id)}" title="Odebrat">${icon('trash')}</button></td></tr>`).join('')}
       </tbody></table></div>${bar}` : `<div class="empty">${devices.length ? 'Nic neodpovídá hledání.' : 'Zatím se nepřihlásilo žádné zařízení. Nastavte aplikaci RustDesk podle stránky „Server a připojení“.'}</div>`}
