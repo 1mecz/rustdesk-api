@@ -1,0 +1,66 @@
+# RustDesk Server + admin behind nginx-proxy + acme-companion (automatic HTTPS), everything in Docker.
+# Start from the app folder:  docker compose -f deploy/docker-compose.nginx-proxy.yml up -d
+# Change rustdesk.example.com and the e-mail. If you already run nginx-proxy, keep only the admin's
+# VIRTUAL_* / LETSENCRYPT_* variables and its network.
+services:
+  nginx-proxy:
+    image: nginxproxy/nginx-proxy:1.6
+    ports: ["80:80", "443:443"]
+    volumes:
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+      - certs:/etc/nginx/certs
+      - html:/usr/share/nginx/html
+      - ./nginx-proxy-uploads.conf:/etc/nginx/conf.d/uploads.conf:ro
+    networks: [proxy]
+    restart: unless-stopped
+
+  acme:
+    image: nginxproxy/acme-companion:2.4
+    environment:
+      DEFAULT_EMAIL: admin@example.com
+    volumes_from: [nginx-proxy]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - acme:/etc/acme.sh
+    networks: [proxy]
+    restart: unless-stopped
+
+  hbbs:
+    image: rustdesk/rustdesk-server:latest
+    command: hbbs
+    volumes: ["../rustdesk-data:/root"]
+    network_mode: host
+    depends_on: [hbbr]
+    restart: unless-stopped
+
+  hbbr:
+    image: rustdesk/rustdesk-server:latest
+    command: hbbr
+    volumes: ["../rustdesk-data:/root"]
+    network_mode: host
+    restart: unless-stopped
+
+  admin:
+    build: ..
+    volumes: ["../data:/data"]
+    environment:
+      PORT: "21114"
+      TRUST_PROXY: "1"
+      HBBS_WS: host.docker.internal:21118
+      HBBR_WS: host.docker.internal:21119
+      VIRTUAL_HOST: rustdesk.example.com
+      VIRTUAL_PORT: "21114"
+      LETSENCRYPT_HOST: rustdesk.example.com
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    expose: ["21114"]
+    networks: [proxy]
+    restart: unless-stopped
+
+volumes:
+  certs:
+  html:
+  acme:
+
+networks:
+  proxy:
+    name: proxy

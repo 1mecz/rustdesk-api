@@ -33,6 +33,17 @@ await build({
   legalComments: 'eof',
   logLevel: 'warning',
 });
+// QR code generator for the 2FA setup (loaded by the admin only when needed)
+await build({
+  entryPoints: [path.join(src, 'vendor', 'qr.js')],
+  outfile: path.join(out, 'assets', 'qr.js'),
+  bundle: true,
+  format: 'esm',
+  minify: true,
+  target: ['es2020'],
+  legalComments: 'eof',
+  logLevel: 'warning',
+});
 fs.mkdirSync(path.join(out, 'webclient'), { recursive: true });
 fs.copyFileSync(path.join(src, 'webclient', 'index.html'), path.join(out, 'webclient', 'index.html'));
 console.log('Hotovo: dist/');

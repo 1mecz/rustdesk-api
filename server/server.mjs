@@ -12,6 +12,7 @@ import {
   ApiError, emptyDb, migrateDb, createUser, login, issueToken, userByToken, logout, ops, sharedPeer,
   touchDevice, applyPresets, personalBook, bookToClient, bookFromClient, bookRule, accessibleBooks,
   contactToClient, contactFromClient, hexToArgb, argbToHex, visibleUsers, visibleDevices, auditConn, auditFile,
+  checkTotp,
 } from '../src/core.js';
 import { createOauth } from './oauth.mjs';
 import { bcryptVerify } from './bcrypt.mjs';
@@ -90,6 +91,7 @@ export async function createApp({ dataDir = path.resolve(process.cwd(), 'data'),
       log('Záloha se nepovedla: ' + e.message);
     }
   };
+  const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
   const backupTimer = setInterval(backup, 6 * 3600 * 1000);
   backupTimer.unref();
 
@@ -173,16 +175,27 @@ export async function createApp({ dataDir = path.resolve(process.cwd(), 'data'),
     fails.set(ip, { count: fresh ? 1 : f.count + 1, last: Date.now() });
     if (fails.size > 10000) fails.clear();
   };
-  const loginGuarded = async (req, username, password, meta) => {
+  const loginGuarded = async (req, username, password, meta, otp = '') => {
     checkLock(req);
     try {
-      const r = await login(db, hasher, username, password, { ip: ipOf(req), ...meta });
+      const r = await login(db, hasher, username, password, { ip: ipOf(req), ...meta }, otp);
       fails.delete(ipOf(req));
       return r;
     } catch (e) {
-      if (e.status === 401) noteFail(req);
+      // "code needed" is not a failed attempt; a wrong password or a wrong code is
+      if (e.status === 401 && !(e.needOtp && !e.badOtp)) noteFail(req);
       throw e;
     }
+  };
+  // RustDesk app 2FA: after the right password the app gets {type: 'tfa_check', secret} and sends
+  // the code back with that secret (without the password), so remember who it belongs to for 5 min.
+  const tfaPending = new Map();
+  const tfaStart = (u, meta) => {
+    const secret = crypto.randomBytes(18).toString('base64url');
+    const now = Date.now();
+    for (const [k, v] of tfaPending) if (now - v.at > 300000) tfaPending.delete(k);
+    tfaPending.set(secret, { userId: u.id, meta, at: now });
+    return secret;
   };
 
   const clientUser = (u) => ({ name: u.username, display_name: u.name, email: u.email || '', note: u.note || '', status: u.status === 0 ? 0 : 1, is_admin: !!u.isAdmin });
@@ -279,7 +292,27 @@ export async function createApp({ dataDir = path.resolve(process.cwd(), 'data'),
     if (p === '/api/login' && method === 'POST') {
       try {
         const di = body.deviceInfo || {};
-        const r = await loginGuarded(req, body.username, body.password, { client: di.type === 'browser' ? 'webclient' : 'app', deviceId: body.id || '', uuid: body.uuid || '', platform: di.os || '' });
+        const meta = { client: di.type === 'browser' ? 'webclient' : 'app', deviceId: body.id || '', uuid: body.uuid || '', platform: di.os || '' };
+        let r;
+        if (body.type === 'tfa_code' || (body.secret && (body.tfaCode || body.verificationCode))) {
+          // second step: the code from the authenticator app
+          checkLock(req);
+          const p = tfaPending.get(String(body.secret || ''));
+          if (!p || Date.now() - p.at > 300000) return send(res, 200, { error: 'Přihlášení vypršelo nebo už bylo použito. Zkuste to znovu.' });
+          const u = db.users.find((x) => x.id === p.userId);
+          if (!u || !checkTotp(u, body.tfaCode || body.verificationCode)) { noteFail(req); return send(res, 200, { error: 'Ověřovací kód nesouhlasí.' }); }
+          tfaPending.delete(String(body.secret));
+          fails.delete(ipOf(req));
+          r = { token: issueToken(db, u, { ip: ipOf(req), ...p.meta, method: 'heslo + kód' }), user: u };
+        } else {
+          try {
+            r = await loginGuarded(req, body.username, body.password, meta);
+          } catch (e) {
+            if (!e.needOtp) throw e;
+            const u = db.users.find((x) => x.username.toLowerCase() === String(body.username || '').trim().toLowerCase());
+            return send(res, 200, { type: 'tfa_check', tfa_type: 'totp', secret: tfaStart(u, meta), user: clientUser(u) });
+          }
+        }
         if (body.id) touchDevice(db, { id: body.id, uuid: body.uuid, hostname: di.name, os: di.os }, r.user.id);
         save();
         return send(res, 200, { access_token: r.token, type: 'access_token', user: clientUser(r.user) });
@@ -505,10 +538,11 @@ export async function createApp({ dataDir = path.resolve(process.cwd(), 'data'),
     if (name === 'ping') return send(res, 200, { app: 'rdadmin', version: 2 });
     if (req.method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
     if (name === 'importLejianwen') return importUpload(req, res);
+    if (name === 'restoreUpload') return restoreUpload(req, res);
     const body = await readBody(req);
     const args = Array.isArray(body.args) ? body.args : [];
     if (name === 'login') {
-      const r = await loginGuarded(req, args[0], args[1], { client: args[2] === 'webclient' ? 'webclient' : 'web', platform: String(req.headers['user-agent'] || '').slice(0, 120) });
+      const r = await loginGuarded(req, args[0], args[1], { client: args[2] === 'webclient' ? 'webclient' : 'web', platform: String(req.headers['user-agent'] || '').slice(0, 120) }, args[3] || '');
       save();
       return send(res, 200, { token: r.token, user: ops.me(db, r.user) });
     }
@@ -537,11 +571,77 @@ export async function createApp({ dataDir = path.resolve(process.cwd(), 'data'),
       if (!actor) throw new ApiError(401, 'Nejste přihlášen.');
       return send(res, 200, { mode: 'server', callback: originOf(req) + '/api/oidc/callback', hbbsWs, hbbrWs });
     }
+    // ---- backup & restore (admin) ----
+    if (['backupList', 'backupNow', 'backupDownload', 'backupRestore', 'backupDelete'].includes(name)) {
+      if (!actor) throw new ApiError(401, 'Nejste přihlášen.');
+      if (!actor.isAdmin) throw new ApiError(403, 'Na tohle potřebujete práva správce.');
+      fs.mkdirSync(backupDir, { recursive: true });
+      const pick = (n) => {
+        const f = String(n || '');
+        if (!/^[\w.-]+\.json$/.test(f) || !fs.existsSync(path.join(backupDir, f))) throw new ApiError(404, 'Záloha nenalezena.');
+        return path.join(backupDir, f);
+      };
+      if (name === 'backupList') {
+        const list = fs.readdirSync(backupDir).filter((f) => f.endsWith('.json')).map((f) => {
+          const st = fs.statSync(path.join(backupDir, f));
+          return { name: f, size: st.size, at: st.mtimeMs, kind: f.startsWith('data-') ? 'auto' : f.startsWith('rucni-') ? 'manual' : 'before' };
+        }).sort((a, b) => b.at - a.at);
+        return send(res, 200, { list, keepDays: KEEP_BACKUPS, dir: backupDir });
+      }
+      if (name === 'backupNow') {
+        save();
+        const f = `rucni-${stamp()}.json`;
+        fs.copyFileSync(file, path.join(backupDir, f));
+        return send(res, 200, { name: f });
+      }
+      if (name === 'backupDownload') {
+        const f = args[0] ? pick(args[0]) : (save(), file);
+        const fname = args[0] ? path.basename(f) : `rustdesk-zaloha-${stamp()}.json`;
+        return send(res, 200, fs.readFileSync(f), 'application/json; charset=utf-8', { 'Content-Disposition': `attachment; filename="${fname}"` });
+      }
+      if (name === 'backupDelete') {
+        fs.rmSync(pick(args[0]));
+        return send(res, 200, { ok: true });
+      }
+      if (name === 'backupRestore') {
+        restoreFrom(fs.readFileSync(pick(args[0]), 'utf8'), actor);
+        return send(res, 200, { ok: true });
+      }
+    }
     const fn = Object.prototype.hasOwnProperty.call(ops, name) ? ops[name] : null;
     if (!fn) return send(res, 404, { error: 'Neznámá akce.' });
     const result = WITH_HASHER.has(name) ? await fn(db, actor, hasher, ...args) : await fn(db, actor, ...args);
     if (!READ_ONLY.test(name)) save();
     return send(res, 200, result ?? null);
+  }
+
+  // Replaces all data with a backup (JSON text). The current data is saved aside first.
+  function restoreFrom(text, actor) {
+    let next;
+    try { next = JSON.parse(text); } catch { throw new ApiError(400, 'Soubor není záloha této administrace (neplatný JSON).'); }
+    if (!next || !Array.isArray(next.users) || !Array.isArray(next.books) || !next.users.length) throw new ApiError(400, 'Soubor není záloha této administrace (chybí uživatelé nebo adresáře).');
+    migrateDb(next);
+    if (!next.users.some((u) => u.isAdmin && u.status !== 0)) throw new ApiError(400, 'V záloze není žádný aktivní správce – po obnově by se nikdo nepřihlásil.');
+    fs.mkdirSync(backupDir, { recursive: true });
+    fs.writeFileSync(path.join(backupDir, `pred-obnovou-${stamp()}.json`), JSON.stringify(db));
+    for (const k of Object.keys(db)) delete db[k];
+    Object.assign(db, next);
+    save();
+    log(`Data obnovena ze zálohy (${actor.username}).`);
+  }
+  async function restoreUpload(req, res) {
+    const actor = userByToken(db, bearer(req));
+    if (!actor) throw new ApiError(401, 'Nejste přihlášen.');
+    if (!actor.isAdmin) throw new ApiError(403, 'Na tohle potřebujete práva správce.');
+    const chunks = [];
+    let size = 0;
+    for await (const c of req) {
+      size += c.length;
+      if (size > 300 * 1024 * 1024) throw new ApiError(413, 'Příliš velký požadavek.');
+      chunks.push(c);
+    }
+    restoreFrom(Buffer.concat(chunks).toString('utf8'), actor);
+    return send(res, 200, { ok: true });
   }
 
   // Admin uploads rustdeskapi.db from lejianwen/rustdesk-api (raw body); a backup is made first.
@@ -610,7 +710,7 @@ export async function createApp({ dataDir = path.resolve(process.cwd(), 'data'),
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 500;
       if (status === 500) log(e);
-      if (!res.headersSent) send(res, status, { error: status === 500 ? 'Chyba serveru.' : e.message });
+      if (!res.headersSent) send(res, status, { error: status === 500 ? 'Chyba serveru.' : e.message, ...(e.needOtp ? { needOtp: true } : {}) });
     }
   });
 

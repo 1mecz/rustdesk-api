@@ -95,7 +95,10 @@ class DemoBackend {
     const db = await this.load();
     const token = localStorage.getItem(TOKEN_KEY);
     if (name === 'login') {
-      const r = await login(db, demoHasher, args[0], args[1], { ip: 'tento prohlížeč', client: args[2] === 'webclient' ? 'webclient' : 'web', platform: navigator.userAgent.slice(0, 120) });
+      let r;
+      try {
+        r = await login(db, demoHasher, args[0], args[1], { ip: 'tento prohlížeč', client: args[2] === 'webclient' ? 'webclient' : 'web', platform: navigator.userAgent.slice(0, 120) }, args[3] || '');
+      } finally { this.save(db); }
       localStorage.setItem(TOKEN_KEY, r.token);
       this.save(db);
       return ops.me(db, r.user);
@@ -118,6 +121,17 @@ class DemoBackend {
       return { ok: true };
     }
     const actor = userByToken(db, token);
+    // backups in the demo: only download / upload of this browser's data
+    if (name === 'backupList') { if (!actor || !actor.isAdmin) throw new ApiError(403, 'Na tohle potřebujete práva správce.'); return { list: [], demo: true }; }
+    if (name === 'backupDownload') { if (!actor || !actor.isAdmin) throw new ApiError(403, 'Na tohle potřebujete práva správce.'); return JSON.stringify(db, null, 1); }
+    if (name === 'restoreUpload') {
+      if (!actor || !actor.isAdmin) throw new ApiError(403, 'Na tohle potřebujete práva správce.');
+      let next;
+      try { next = JSON.parse(args[0]); } catch { throw new ApiError(400, 'Soubor není záloha této administrace (neplatný JSON).'); }
+      if (!next || !Array.isArray(next.users) || !Array.isArray(next.books) || !next.users.length) throw new ApiError(400, 'Soubor není záloha této administrace (chybí uživatelé nebo adresáře).');
+      this.save(migrateDb(next));
+      return { ok: true };
+    }
     const fn = ops[name];
     if (!fn) throw new ApiError(404, 'Neznámá akce ' + name);
     if (!Object.prototype.hasOwnProperty.call(ops, name)) throw new ApiError(404, 'Neznámá akce ' + name);
@@ -139,7 +153,11 @@ class ServerBackend {
     });
     let body = null;
     try { body = await res.json(); } catch { /* empty */ }
-    if (!res.ok) throw new ApiError(res.status, (body && body.error) || 'Chyba serveru (' + res.status + ')');
+    if (!res.ok) {
+      const e = new ApiError(res.status, (body && body.error) || 'Chyba serveru (' + res.status + ')');
+      if (body && body.needOtp) e.needOtp = true;
+      throw e;
+    }
     if ((name === 'login' || name === 'register') && body && body.token) {
       localStorage.setItem(TOKEN_KEY, body.token);
       return body.user;

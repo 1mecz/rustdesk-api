@@ -131,6 +131,7 @@ function renderLogin() {
     <p class="form-error" hidden></p>
     <label class="field"><span>Uživatelské jméno</span><input class="input" name="username" autocomplete="username"></label>
     <label class="field"><span>Heslo</span><input class="input" name="password" type="password" autocomplete="current-password"></label>
+    <label class="field" data-otp hidden><span>Ověřovací kód z aplikace v telefonu</span><input class="input mono otp-input" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>
     <button class="btn primary">Přihlásit se</button>
     ${store.mode === 'demo' ? '<div class="demo-note">' + T('Ukázka: {0}. Skutečné připojení funguje až na serveru.', '<strong>admin</strong> / <strong>admin</strong>') + '</div>' : ''}
   </form></main></div>`;
@@ -140,7 +141,10 @@ function renderLogin() {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
-    try { me = await store.call('login', fd.get('username'), fd.get('password'), 'webclient'); render(); } catch (ex) { const er = form.querySelector('.form-error'); er.textContent = ex.message; er.hidden = false; }
+    try { me = await store.call('login', fd.get('username'), fd.get('password'), 'webclient', fd.get('otp') || ''); render(); } catch (ex) {
+      const er = form.querySelector('.form-error'); er.textContent = ex.message; er.hidden = false;
+      if (ex.needOtp) { const box = form.querySelector('[data-otp]'); box.hidden = false; const i = box.querySelector('input'); i.value = ''; i.focus(); }
+    }
   };
 }
 

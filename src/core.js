@@ -25,6 +25,93 @@ export function randomToken(len = 32) {
   return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+// ---------- one-time codes (TOTP, RFC 6238: SHA-1, 6 digits, 30 s) ----------
+function sha1(bytes) {
+  const ml = bytes.length;
+  const withPad = new Uint8Array(((ml + 9 + 63) >> 6) << 6);
+  withPad.set(bytes);
+  withPad[ml] = 0x80;
+  const bits = ml * 8;
+  const dv = new DataView(withPad.buffer);
+  dv.setUint32(withPad.length - 4, bits >>> 0);
+  dv.setUint32(withPad.length - 8, Math.floor(bits / 2 ** 32));
+  let h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476, h4 = 0xc3d2e1f0;
+  const w = new Uint32Array(80);
+  for (let off = 0; off < withPad.length; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 80; i++) { const x = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]; w[i] = (x << 1) | (x >>> 31); }
+    let a = h0, b = h1, c = h2, d = h3, e = h4;
+    for (let i = 0; i < 80; i++) {
+      const f = i < 20 ? (b & c) | (~b & d) : i < 40 ? b ^ c ^ d : i < 60 ? (b & c) | (b & d) | (c & d) : b ^ c ^ d;
+      const k = i < 20 ? 0x5a827999 : i < 40 ? 0x6ed9eba1 : i < 60 ? 0x8f1bbcdc : 0xca62c1d6;
+      const t = (((a << 5) | (a >>> 27)) + f + e + k + w[i]) >>> 0;
+      e = d; d = c; c = (b << 30) | (b >>> 2); b = a; a = t;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+  }
+  const out = new Uint8Array(20);
+  const ov = new DataView(out.buffer);
+  [h0, h1, h2, h3, h4].forEach((h, i) => ov.setUint32(i * 4, h));
+  return out;
+}
+function hmacSha1(key, msg) {
+  if (key.length > 64) key = sha1(key);
+  const k = new Uint8Array(64);
+  k.set(key);
+  const inner = new Uint8Array(64 + msg.length);
+  const outer = new Uint8Array(64 + 20);
+  for (let i = 0; i < 64; i++) { inner[i] = k[i] ^ 0x36; outer[i] = k[i] ^ 0x5c; }
+  inner.set(msg, 64);
+  outer.set(sha1(inner), 64);
+  return sha1(outer);
+}
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+export function base32Encode(bytes) {
+  let bits = 0, value = 0, out = '';
+  for (const b of bytes) {
+    value = (value << 8) | b; bits += 8;
+    while (bits >= 5) { out += B32[(value >>> (bits - 5)) & 31]; bits -= 5; }
+  }
+  if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+  return out;
+}
+export function base32Decode(str) {
+  const s = String(str || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0, value = 0;
+  const out = [];
+  for (const ch of s) {
+    value = (value << 5) | B32.indexOf(ch); bits += 5;
+    if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return new Uint8Array(out);
+}
+export function totpCode(secret, step) {
+  const msg = new Uint8Array(8);
+  const dv = new DataView(msg.buffer);
+  dv.setUint32(0, Math.floor(step / 2 ** 32));
+  dv.setUint32(4, step >>> 0);
+  const h = hmacSha1(base32Decode(secret), msg);
+  const o = h[19] & 15;
+  const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(n % 1000000).padStart(6, '0');
+}
+// Accepts the code for the current 30 s step or one step either side (clock drift); a code that was
+// already used cannot be used again. Returns true and remembers the step on success.
+export function checkTotp(u, code, now = Date.now()) {
+  const c = String(code || '').replace(/\s+/g, '');
+  if (!u.totpSecret || !/^\d{6}$/.test(c)) return false;
+  const step = Math.floor(now / 30000);
+  for (const s of [step, step - 1, step + 1]) {
+    if (totpCode(u.totpSecret, s) === c && s > (u.totpLastStep || 0)) { u.totpLastStep = s; return true; }
+  }
+  return false;
+}
+export function newTotpSecret() {
+  const a = new Uint8Array(20);
+  globalThis.crypto.getRandomValues(a);
+  return base32Encode(a);
+}
+
 export function emptyDb() {
   return {
     version: 2,
@@ -174,9 +261,14 @@ export function issueToken(db, u, meta = {}) {
   return token;
 }
 
-export async function login(db, hasher, username, password, meta = {}) {
+// otp: the 6-digit code from the authenticator app, needed when the account has one-time codes on.
+export async function login(db, hasher, username, password, meta = {}, otp = '') {
   const u = await checkPassword(db, hasher, username, password);
   if (!u) throw new ApiError(401, 'Špatné jméno nebo heslo.');
+  if (u.totpSecret) {
+    if (!otp) { const e = new ApiError(401, 'Zadejte ověřovací kód z aplikace v telefonu.'); e.needOtp = true; throw e; }
+    if (!checkTotp(u, otp)) { const e = new ApiError(401, 'Ověřovací kód nesouhlasí.'); e.needOtp = true; e.badOtp = true; throw e; }
+  }
   const token = issueToken(db, u, meta);
   return { token, user: u };
 }
@@ -227,7 +319,43 @@ const sortNewest = (list, key = 'at') => [...list].sort((a, b) => (b[key] || 0) 
 export const ops = {
   me(db, actor) {
     requireActor(actor);
-    return { ...publicUser(actor), groupName: groupName(db, actor.groupId), hasPassword: !!actor.password, oauth: (actor.oauth || []).map((o) => ({ provider: o.provider, name: o.name || '' })) };
+    return { ...publicUser(actor), groupName: groupName(db, actor.groupId), hasPassword: !!actor.password, otp: !!actor.totpSecret, oauth: (actor.oauth || []).map((o) => ({ provider: o.provider, name: o.name || '' })) };
+  },
+
+  // ---------- one-time codes (2FA) ----------
+  // Step 1: a new secret for the authenticator app (kept aside until the first code confirms it).
+  otpSetup(db, actor) {
+    requireActor(actor);
+    actor.totpPending = newTotpSecret();
+    const label = encodeURIComponent('RustDesk:' + actor.username);
+    return { secret: actor.totpPending, uri: `otpauth://totp/${label}?secret=${actor.totpPending}&issuer=RustDesk&algorithm=SHA1&digits=6&period=30` };
+  },
+  // Step 2: the first code from the app switches one-time codes on.
+  otpEnable(db, actor, code) {
+    requireActor(actor);
+    if (!actor.totpPending) throw new ApiError(400, 'Nejdřív si nechte vytvořit nový klíč.');
+    const probe = { totpSecret: actor.totpPending };
+    if (!checkTotp(probe, code)) throw new ApiError(400, 'Ověřovací kód nesouhlasí. Zkontrolujte čas v telefonu a zkuste další kód.');
+    actor.totpSecret = actor.totpPending;
+    actor.totpLastStep = probe.totpLastStep;
+    delete actor.totpPending;
+    return { ok: true };
+  },
+  // Switching off needs a current code (or an admin, see otpReset).
+  otpDisable(db, actor, code) {
+    requireActor(actor);
+    if (!actor.totpSecret) return { ok: true };
+    if (!checkTotp(actor, code)) throw new ApiError(400, 'Ověřovací kód nesouhlasí.');
+    delete actor.totpSecret; delete actor.totpLastStep;
+    return { ok: true };
+  },
+  // Admin: when someone loses the phone.
+  otpReset(db, actor, userId) {
+    requireAdmin(actor);
+    const u = db.users.find((x) => x.id === userId);
+    if (!u) throw new ApiError(404, 'Uživatel nenalezen.');
+    delete u.totpSecret; delete u.totpLastStep; delete u.totpPending;
+    return { ok: true };
   },
 
   stats(db, actor) {
@@ -249,7 +377,7 @@ export const ops = {
   // ---------- users ----------
   listUsers(db, actor) {
     requireAdmin(actor);
-    return db.users.map((u) => ({ ...publicUser(u), groupName: groupName(db, u.groupId), lastLogin: u.lastLogin || null, books: db.books.filter((b) => b.ownerId === u.id).length, oauth: (u.oauth || []).map((o) => o.provider) }));
+    return db.users.map((u) => ({ ...publicUser(u), groupName: groupName(db, u.groupId), lastLogin: u.lastLogin || null, books: db.books.filter((b) => b.ownerId === u.id).length, oauth: (u.oauth || []).map((o) => o.provider), otp: !!u.totpSecret }));
   },
 
   // Names only (for sharing pickers); any signed-in user may read them.

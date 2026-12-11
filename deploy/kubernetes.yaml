@@ -1,0 +1,138 @@
+# RustDesk Server (hbbs + hbbr) + admin on Kubernetes, admin behind an ingress-nginx Ingress with
+# cert-manager. Change rustdesk.example.com, the image and the storage class, then:
+#   docker build -t registry.example.com/rustdesk-admin:latest . && docker push registry.example.com/rustdesk-admin:latest
+#   kubectl apply -f deploy/kubernetes.yaml
+# RustDesk apps connect straight to the LoadBalancer IP (TCP 21115–21117, UDP 21116); use that IP or
+# a DNS name for it as "ID server" / "Relay server" in the admin.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rustdesk
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: rustdesk-server, namespace: rustdesk }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: rustdesk-admin, namespace: rustdesk }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 2Gi } }
+---
+# hbbs and hbbr in one pod: they share the key files in /root
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: rustdesk-server, namespace: rustdesk }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: rustdesk-server } }
+  template:
+    metadata: { labels: { app: rustdesk-server } }
+    spec:
+      containers:
+        - name: hbbs
+          image: rustdesk/rustdesk-server:latest
+          command: [hbbs]
+          ports:
+            - { containerPort: 21115, protocol: TCP }
+            - { containerPort: 21116, protocol: TCP }
+            - { containerPort: 21116, protocol: UDP }
+            - { containerPort: 21118, protocol: TCP }
+          volumeMounts: [{ name: data, mountPath: /root }]
+        - name: hbbr
+          image: rustdesk/rustdesk-server:latest
+          command: [hbbr]
+          ports:
+            - { containerPort: 21117, protocol: TCP }
+            - { containerPort: 21119, protocol: TCP }
+          volumeMounts: [{ name: data, mountPath: /root }]
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: rustdesk-server }
+---
+# ports for the RustDesk apps (public)
+apiVersion: v1
+kind: Service
+metadata: { name: rustdesk-public, namespace: rustdesk }
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local   # keeps the real client IPs
+  selector: { app: rustdesk-server }
+  ports:
+    - { name: nat-test, port: 21115, protocol: TCP }
+    - { name: id-tcp, port: 21116, protocol: TCP }
+    - { name: id-udp, port: 21116, protocol: UDP }
+    - { name: relay, port: 21117, protocol: TCP }
+---
+# WebSocket ports for the web client bridge (cluster-internal only)
+apiVersion: v1
+kind: Service
+metadata: { name: rustdesk-ws, namespace: rustdesk }
+spec:
+  selector: { app: rustdesk-server }
+  ports:
+    - { name: id-ws, port: 21118 }
+    - { name: relay-ws, port: 21119 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: rustdesk-admin, namespace: rustdesk }
+spec:
+  replicas: 1                     # data is one file: keep exactly one replica
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: rustdesk-admin } }
+  template:
+    metadata: { labels: { app: rustdesk-admin } }
+    spec:
+      containers:
+        - name: admin
+          image: registry.example.com/rustdesk-admin:latest
+          env:
+            - { name: PORT, value: "21114" }
+            - { name: DATA_DIR, value: /data }
+            - { name: TRUST_PROXY, value: "1" }
+            - { name: HBBS_WS, value: "rustdesk-ws:21118" }
+            - { name: HBBR_WS, value: "rustdesk-ws:21119" }
+          ports: [{ containerPort: 21114 }]
+          readinessProbe:
+            httpGet: { path: /admin-api/ping, port: 21114 }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: rustdesk-admin }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: rustdesk-admin, namespace: rustdesk }
+spec:
+  selector: { app: rustdesk-admin }
+  ports: [{ port: 21114 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rustdesk-admin
+  namespace: rustdesk
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/proxy-body-size: 500m        # import / restore uploads
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"   # web client WebSockets
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [rustdesk.example.com]
+      secretName: rustdesk-admin-tls
+  rules:
+    - host: rustdesk.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: rustdesk-admin, port: { number: 21114 } }

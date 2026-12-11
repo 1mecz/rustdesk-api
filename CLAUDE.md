@@ -34,7 +34,22 @@ ssh://git@gitlab.mservers.cz:9022/mservers/my-docker-projects/rustdesk-api.git (
 ## Převod z lejianwen (server/import-lejianwen.mjs)
 - Čte SQLite přes `node:sqlite` (Node ≥ 22.13, jinak chyba s vysvětlením); upload `/admin-api/importLejianwen` (raw tělo, jen správce, záloha `backups/pred-prevodem-*.json`). Hesla bcrypt (`server/bcrypt.mjs`, čisté JS) a md5(heslo+"rustdesk-api") se ověří a po přihlášení přepíšou na scrypt (`hasher.needsRehash`). Opakovaný převod nic nezdvojí (importKey u záznamů, sloučení podle jména). Test `test/import.test.mjs`.
 
+## Dvoufázové ověření (OTP)
+- TOTP (RFC 6238, SHA-1, 6 číslic, 30 s) čistě v JS v `core.js` (sha1, hmacSha1, base32), okno ±1 krok, ochrana proti opakování přes `u.totpLastStep`. Pole `u.totpSecret`, `u.totpPending` (při nastavení). Ops: otpSetup / otpEnable / otpDisable / otpReset (správce).
+- `login(..., otp)`: bez kódu → 401 s `needOtp` (nepočítá se jako špatný pokus), špatný kód → `needOtp + badOtp` (počítá se). Server přidá `needOtp` do JSON chyby, frontend pak ukáže pole na kód.
+- Aplikace RustDesk: první `/api/login` vrátí `{type:'tfa_check', tfa_type:'totp', secret}`, aplikace pošle `{type:'tfa_code', tfaCode|verificationCode, secret}` bez hesla → `tfaPending` mapa (5 min). Živě s aplikací zatím neověřeno.
+- QR kód: `src/vendor/qr.js` (qrcode-generator) → esbuild → `dist/assets/qr.js`, app.js ho načítá dynamicky.
+
+## Záloha a obnova, nastavení
+- `data/backups/`: `data-YYYY-MM-DD.json` (auto, 7 dní), `rucni-*`, `pred-obnovou-*`, `pred-prevodem-*`. Ops backupList/Now/Download/Delete/Restore + `restoreUpload` (raw tělo, routováno před readBody). Obnova nahradí db na místě, záloha bez aktivního správce se odmítne. Jméno souboru validuje `/^[\w.-]+\.json$/`.
+- „Server a připojení“ má pro správce záložky (connection / backup / import); záložky se vkládají na značku `<!--tabs-->` za page-head. `#/import` přesměruje na `#/server?tab=import`.
+
+## Nasazení, README
+- `deploy/`: nginx.conf, docker-compose.traefik.yml, docker-compose.nginx-proxy.yml (+ nginx-proxy-uploads.conf), kubernetes.yaml. Admin v bridge síti proxy → hbbs WS přes `host.docker.internal` (extra_hosts host-gateway).
+- README: `README.md` anglicky (výchozí), `README.cs/de/pl/es.md`. Obrázky `docs/img/*.png` – fotí se v demo režimu (puppeteer blokuje `/admin-api/`), jazyk en, ukázková data.
+
 ## Ostatní záludnosti
+- Sticky levé menu: `body { overflow-x: hidden }` dělá z body scroll kontejner a `position: sticky` přestane fungovat → na html `overflow-x: hidden`, na body `overflow-x: clip`, `.side { align-self: start }`.
 - Kurzor ve webovém klientovi: po připojení pošle druhá strana dávku všech uložených `cursor_data` – nesmí se zobrazit poslední z nich (zasekl se kurzor „roztahování“). Dávka jen plní cache, aktuální tvar určí `cursor_id`. ID kurzorů jsou uint64 → čte se přesně (BigInt).
 - Konfigurační řetězec (Server a připojení) = base64url(JSON {host, relay, api, key}) pozpátku – formát importu/exportu v RustDesku.
 - Připojení „Požádat o přijetí“ = LoginRequest bez hesla (druhá strana ukáže dotaz); heslo lze poslat dodatečně na tomtéž spojení.

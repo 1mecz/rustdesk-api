@@ -34,6 +34,10 @@ const ICONS = {
   play: '<path d="M7 4l13 8-13 8z"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  restore: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  save: '<path d="M5 4h11l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 const logo = `<span class="brand-logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="5" width="18" height="11" rx="2"/><path d="M8 20h8"/></svg></span>`;
@@ -199,8 +203,9 @@ async function start() {
 async function render() {
   if (!me) return renderLogin();
   if (location.pathname.startsWith('/login')) history.replaceState(null, '', '/' + (location.hash || '#/'));
+  if (route() === 'import') history.replaceState(null, '', '/#/server?tab=import'); // old address
   const r = route();
-  const views = { home: viewHome, books: viewBooks, devices: viewDevices, shares: viewShares, logs: viewLogs, users: viewUsers, groups: viewGroups, oauth: viewOauth, import: viewImport, server: viewServer, account: viewAccount };
+  const views = { home: viewHome, books: viewBooks, devices: viewDevices, shares: viewShares, logs: viewLogs, users: viewUsers, groups: viewGroups, oauth: viewOauth, import: viewSettings, server: viewSettings, account: viewAccount };
   const view = views[r] || viewHome;
   let content;
   try {
@@ -215,7 +220,7 @@ async function render() {
     ['devices', 'Zařízení', 'monitor'],
     ['shares', 'Sdílené odkazy', 'share'],
     ['logs', 'Záznamy', 'list'],
-    ...(me.isAdmin ? [['sep', 'Správa'], ['users', 'Uživatelé', 'users'], ['groups', 'Skupiny', 'layers'], ['oauth', 'Přihlášení přes účty', 'key'], ['import', 'Převod ze starého serveru', 'upload']] : []),
+    ...(me.isAdmin ? [['sep', 'Správa'], ['users', 'Uživatelé', 'users'], ['groups', 'Skupiny', 'layers'], ['oauth', 'Přihlášení přes účty', 'key']] : []),
     ['server', 'Server a připojení', 'server'],
     ['account', 'Můj účet', 'user'],
   ];
@@ -263,6 +268,7 @@ function renderLogin() {
     <label class="field"><span>Uživatelské jméno</span><input class="input" name="username" autocomplete="username" required></label>
     ${reg ? '<label class="field"><span>Celé jméno</span><input class="input" name="name" autocomplete="name"></label><label class="field"><span>E-mail</span><input class="input" name="email" type="email" autocomplete="email"></label>' : ''}
     <label class="field"><span>Heslo</span><input class="input" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" required></label>
+    <label class="field" data-otp hidden><span>Ověřovací kód z aplikace v telefonu</span><input class="input mono otp-input" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>
     <button class="btn primary">${reg ? 'Založit účet' : 'Přihlásit se'}</button>
     ${!reg && pub.providers.length ? `<div class="or"><span>nebo</span></div><div class="providers">${pub.providers.map((p) => `<a class="btn" href="/api/oauth/login?provider=${encodeURIComponent(p.name)}">${providerMark(p.kind)}Přihlásit přes ${esc(p.label)}</a>`).join('')}</div>` : ''}
     ${pub.allowRegister ? `<div class="login-switch">${reg ? 'Už máte účet? <a href="#" data-mode="login">Přihlaste se</a>' : 'Nemáte účet? <a href="#" data-mode="register">Zaregistrujte se</a>'}</div>` : ''}
@@ -279,12 +285,19 @@ function renderLogin() {
     try {
       me = reg
         ? await store.call('register', { username: fd.get('username'), password: fd.get('password'), name: fd.get('name'), email: fd.get('email') })
-        : await store.call('login', fd.get('username'), fd.get('password'));
+        : await store.call('login', fd.get('username'), fd.get('password'), 'web', fd.get('otp') || '');
       history.replaceState(null, '', '/' + (location.hash || '#/'));
       render();
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;
+      if (ex.needOtp) {
+        const box = form.querySelector('[data-otp]');
+        box.hidden = false;
+        const inp = box.querySelector('input');
+        inp.value = '';
+        inp.focus();
+      }
     }
   };
 }
@@ -793,7 +806,7 @@ async function viewUsers() {
         <td class="name-cell"><strong>${esc(u.name)}</strong><small>${esc(u.username)}${u.oauth.length ? ' · ' + u.oauth.map(esc).join(', ') : ''}</small></td>
         <td class="hide-sm">${esc(u.email || '—')}</td>
         <td class="hide-sm">${esc(u.groupName || '—')}</td>
-        <td>${u.status === 0 ? '<span class="pill red">zablokován</span>' : u.isAdmin ? '<span class="pill">správce</span>' : '<span class="pill grey">uživatel</span>'}</td>
+        <td>${u.status === 0 ? '<span class="pill red">zablokován</span>' : u.isAdmin ? '<span class="pill">správce</span>' : '<span class="pill grey">uživatel</span>'}${u.otp ? ' <span class="pill violet" title="Dvoufázové ověření zapnuto">OTP</span>' : ''}</td>
         <td class="hide-sm">${u.books}</td>
         <td class="hide-sm muted">${ago(u.lastLogin)}</td>
         <td class="actions"><button class="btn icon small" data-edit="${esc(u.id)}" title="Upravit">${icon('edit')}</button>
@@ -820,9 +833,11 @@ function userForm(u, groups) {
       <label class="field"><span>${u ? 'Nové heslo' : 'Heslo'}</span><input class="input" name="password" type="password" autocomplete="new-password" ${u ? 'placeholder="Nechte prázdné, pokud neměníte"' : 'required'}></label>
       <label class="field"><span>Poznámka</span><input class="input" name="note" value="${esc(u?.note || '')}"></label>
       <label class="check"><input type="checkbox" name="isAdmin" ${u?.isAdmin ? 'checked' : ''}> Správce (vidí a spravuje vše)</label>
-      <label class="check"><input type="checkbox" name="blocked" ${u?.status === 0 ? 'checked' : ''}> Zablokovat účet</label>`,
+      <label class="check"><input type="checkbox" name="blocked" ${u?.status === 0 ? 'checked' : ''}> Zablokovat účet</label>
+      ${u?.otp ? '<label class="check"><input type="checkbox" name="otpReset"> Vypnout dvoufázové ověření (ztracený telefon)</label>' : ''}`,
     onSubmit: async (fd) => {
       await call('saveUser', { id: u?.id, username: fd.get('username'), name: fd.get('name'), email: fd.get('email'), note: fd.get('note'), groupId: fd.get('groupId') || null, password: fd.get('password'), isAdmin: fd.get('isAdmin') === 'on', status: fd.get('blocked') === 'on' ? 0 : 1 });
+      if (fd.get('otpReset') === 'on') await call('otpReset', u.id);
       toast('Uživatel uložen');
     },
   });
@@ -911,7 +926,7 @@ async function viewOauth() {
 async function viewImport() {
   if (!me.isAdmin) return { html: '<div class="card empty">Tuto stránku vidí jen správce.</div>' };
   const demo = store.mode === 'demo';
-  const html = `<div class="page-head"><div><h1>Převod ze starého serveru</h1><p>Přenese data z dosavadního rustdesk-api (lejianwen) do tohoto serveru.</p></div></div>
+  const html = `<div class="page-head"><div><h1>Převod ze starého serveru</h1><p>Přenese data z dosavadního rustdesk-api (lejianwen) do tohoto serveru.</p></div></div><!--tabs-->
     <div class="grid-2">
       <div class="card"><div class="card-head"><h2>Nahrát databázi</h2></div><div class="card-body">
         ${demo ? '<div class="banner"><span>Převod funguje jen na skutečném serveru, ne v ukázce.</span></div>' : ''}
@@ -979,12 +994,118 @@ function serverConfigString(host, relay, api, key) {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').split('').reverse().join('');
 }
 
+// "Server a připojení" with tabs: connection details, backup & restore, import from the old server.
+async function viewSettings() {
+  const tabs = [['connection', 'Údaje pro připojení'], ['backup', 'Záloha a obnova'], ['import', 'Převod ze starého serveru']];
+  const tab = me.isAdmin && tabs.some(([k]) => k === hashParam('tab')) ? hashParam('tab') : 'connection';
+  const v = tab === 'backup' ? await viewBackup() : tab === 'import' ? await viewImport() : await viewServer();
+  if (!me.isAdmin) return v;
+  const bar = `<div class="tabs settings-tabs">${tabs.map(([k, t]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/server${k === 'connection' ? '' : '?tab=' + k}">${t}</a>`).join('')}</div>`;
+  // the tabs go right under the page heading
+  const html = v.html.includes('<!--tabs-->') ? v.html.replace('<!--tabs-->', bar) : bar + v.html;
+  return { ...v, html };
+}
+
+// Downloads a backup: the current data (no name) or a stored backup file.
+async function downloadBackup(name) {
+  let blob;
+  let fname = name || `rustdesk-zaloha-${new Date().toISOString().slice(0, 10)}.json`;
+  if (store.mode === 'demo') {
+    blob = new Blob([await call('backupDownload')], { type: 'application/json' });
+  } else {
+    const r = await fetch('/admin-api/backupDownload', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() }, body: JSON.stringify({ args: name ? [name] : [] }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Stažení se nepovedlo.');
+    const cd = r.headers.get('Content-Disposition') || '';
+    const m = /filename="([^"]+)"/.exec(cd);
+    if (m) fname = m[1];
+    blob = await r.blob();
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = fname;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+// After a restore the signed-in account may no longer exist: reload who we are.
+async function afterRestore() {
+  toast('Data obnovena');
+  try { me = await store.call('me'); render(); } catch { me = null; goLogin(); }
+}
+
+async function viewBackup() {
+  if (!me.isAdmin) return { html: '<div class="card empty">Tuto stránku vidí jen správce.</div>' };
+  const info = await call('backupList');
+  const demo = store.mode === 'demo';
+  const KIND = { auto: 'automatická (denní)', manual: 'ruční', before: 'před převodem / obnovou' };
+  const html = `<div class="page-head"><div><h1>Záloha a obnova</h1><p>Všechna data administrace v jednom souboru: uživatelé, adresáře, zařízení, záznamy a nastavení.</p></div></div><!--tabs-->
+    <div class="grid-2">
+      <div class="card"><div class="card-head"><h2>Zálohovat</h2></div><div class="card-body">
+        <p style="margin-top:0">Stáhněte si zálohu do počítače. Soubor obsahuje i otisky hesel a klíče pro ověřovací kódy – uložte ho bezpečně.</p>
+        <div class="toolbar"><button class="btn primary" data-dl>${icon('download')} Stáhnout zálohu</button>${demo ? '' : `<button class="btn" data-now>${icon('save')} Uložit zálohu na server</button>`}</div>
+        <p class="hint">${t('Klíče RustDesk Serveru (složka {0}) v záloze nejsou – zálohujte je zvlášť.', '<code>rustdesk-data</code>')}</p>
+      </div></div>
+      <div class="card"><div class="card-head"><h2>Obnovit ze souboru</h2></div><div class="card-body">
+        <p style="margin-top:0">Nahrajte dříve staženou zálohu. Současná data se nahradí; server si je předtím uloží stranou.</p>
+        <form class="import-form" data-restore-form style="margin-top:0">
+          <label class="btn">${icon('upload')} Vybrat soubor zálohy<input type="file" name="file" accept=".json,application/json" hidden></label>
+          <span class="muted" data-file-name>Soubor nevybrán</span>
+          <button class="btn danger" data-run disabled>${icon('restore')} Obnovit</button>
+        </form>
+      </div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><div class="card-head"><h2>Zálohy na serveru</h2></div>
+      ${demo ? '<div class="empty">V ukázce se zálohy na server neukládají.</div>' : info.list.length ? `<div class="table-wrap"><table><thead><tr><th>Soubor</th><th>Druh</th><th>Kdy</th><th>Velikost</th><th></th></tr></thead><tbody>
+        ${info.list.map((b) => `<tr><td class="mono">${esc(b.name)}</td><td>${KIND[b.kind] || ''}</td><td>${dateTime(b.at)}</td><td>${size(b.size)}</td><td class="actions">
+          <button class="btn icon small" data-get="${esc(b.name)}" title="Stáhnout">${icon('download')}</button>
+          <button class="btn icon small" data-back="${esc(b.name)}" title="Obnovit z této zálohy">${icon('restore')}</button>
+          <button class="btn icon small danger" data-del="${esc(b.name)}" title="Smazat">${icon('trash')}</button></td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty">Zatím žádné zálohy.</div>'}
+      ${demo ? '' : `<div class="card-body hint" style="padding-top:10px">${t('Automatická záloha se dělá jednou denně, server si nechává posledních {0} dní. Složka na serveru: {1}', info.keepDays, '<code>' + esc(info.dir) + '</code>')}</div>`}
+    </div>`;
+  const bind = (root) => {
+    root.querySelector('[data-dl]').onclick = () => downloadBackup().catch((e) => toast(e.message, true));
+    const now = root.querySelector('[data-now]');
+    if (now) now.onclick = async () => { const r = await call('backupNow'); toast('Záloha uložena: ' + r.name); render(); };
+    root.querySelectorAll('[data-get]').forEach((b) => b.onclick = () => downloadBackup(b.dataset.get).catch((e) => toast(e.message, true)));
+    root.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => confirmBox('Smazat zálohu', `Smazat zálohu ${b.dataset.del}?`, () => call('backupDelete', b.dataset.del)));
+    root.querySelectorAll('[data-back]').forEach((b) => b.onclick = () => modal({
+      title: 'Obnovit ze zálohy', danger: true, submit: 'Obnovit',
+      body: `<p style="margin-top:0">${t('Všechna současná data se nahradí zálohou {0}. Současný stav se předtím uloží stranou.', '<strong>' + esc(b.dataset.back) + '</strong>')}</p>`,
+      onSubmit: async () => { await call('backupRestore', b.dataset.back); await afterRestore(); },
+    }));
+    const form = root.querySelector('[data-restore-form]');
+    const input = form.querySelector('input[type=file]');
+    const run = form.querySelector('[data-run]');
+    input.onchange = () => { root.querySelector('[data-file-name]').textContent = input.files[0] ? input.files[0].name : 'Soubor nevybrán'; run.disabled = !input.files[0]; };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const f = input.files[0];
+      if (!f) return;
+      modal({
+        title: 'Obnovit ze zálohy', danger: true, submit: 'Obnovit',
+        body: `<p style="margin-top:0">${t('Všechna současná data se nahradí zálohou {0}. Současný stav se předtím uloží stranou.', '<strong>' + esc(f.name) + '</strong>')}</p>`,
+        onSubmit: async () => {
+          if (demo) await call('restoreUpload', await f.text());
+          else {
+            const r = await fetch('/admin-api/restoreUpload', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() }, body: f });
+            if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Obnova se nepovedla.');
+          }
+          await afterRestore();
+        },
+      });
+    };
+  };
+  return { html, bind };
+}
+
 async function viewServer() {
   const s = await call('getSettings');
   const api = s.apiServer || (store.mode === 'server' ? location.origin : '');
   const row = (k, v) => `<div class="k">${k}</div><div class="v mono">${v ? esc(v) : '<span class="muted">nevyplněno</span>'}</div><div>${v ? `<button class="btn icon small" data-copy="${esc(v)}" title="Kopírovat">${icon('copy')}</button>` : ''}</div>`;
   const html = `<div class="page-head"><div><h1>Server a připojení</h1><p>Údaje, které zadáte do aplikace RustDesk na každém počítači.</p></div>
-    ${me.isAdmin ? '<button class="btn primary" data-edit>' + icon('edit') + ' Upravit nastavení</button>' : ''}</div>
+    ${me.isAdmin ? '<button class="btn primary" data-edit>' + icon('edit') + ' Upravit nastavení</button>' : ''}</div><!--tabs-->
     <div class="grid-2">
       <div class="card"><div class="card-head"><h2>Údaje pro aplikaci</h2></div><div class="card-body"><div class="kv">
         ${row('ID server', s.idServer)}${row('Relay server', s.relayServer)}${row('API server', api)}${row('Klíč', s.key)}
@@ -1054,6 +1175,12 @@ async function viewAccount() {
           <p class="hint">Po propojení se můžete přihlásit tlačítkem „Přihlásit přes …“ tady i v aplikaci RustDesk.</p>` : '<p class="muted" style="margin:0">Správce zatím nenastavil přihlášení přes Google, GitHub ani jiné účty.</p>'}
       </div></div>
     </div>
+    <div class="card" style="margin-top:16px"><div class="card-head"><h2>${icon('shield')} Dvoufázové ověření (OTP)</h2>${me.otp ? '<span class="pill">zapnuto</span>' : '<span class="pill grey">vypnuto</span>'}</div><div class="card-body otp-card">
+      <p style="margin-top:0">${me.otp
+        ? 'Při přihlášení heslem (administrace, webový klient i aplikace RustDesk) se kromě hesla zadává i 6místný kód z aplikace v telefonu.'
+        : 'Ke heslu přidá 6místný kód z aplikace v telefonu (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…). Kdo zná jen heslo, nepřihlásí se. Platí pro administraci, webového klienta i aplikaci RustDesk.'}</p>
+      ${me.otp ? '<button class="btn danger" data-otp-off>Vypnout ověřovací kódy</button>' : `<button class="btn primary" data-otp-on>${icon('shield')} Zapnout ověřovací kódy</button>`}
+    </div></div>
     <div class="card" style="margin-top:16px"><div class="card-head"><h2>Kde jsem přihlášen</h2>${mine.length > 1 ? '<button class="btn small danger" data-revoke-others>Odhlásit všude jinde</button>' : ''}</div>
       ${mine.length ? `<div class="table-wrap"><table><thead><tr><th>Odkud</th><th class="hide-sm">IP adresa</th><th>Naposledy</th><th></th></tr></thead><tbody>${sessRows(mine, false)}</tbody></table></div>` : '<div class="empty">Žádná přihlášení.</div>'}</div>
     ${others.length ? `<div class="card" style="margin-top:16px"><div class="card-head"><h2>Přihlášení ostatních uživatelů</h2></div>
@@ -1085,8 +1212,38 @@ async function viewAccount() {
     };
     root.querySelectorAll('[data-bind]').forEach((b) => b.onclick = async () => { try { const r = await call('oauthBindUrl', b.dataset.bind); location.href = r.url; } catch (e) { toast(e.message, true); } });
     root.querySelectorAll('[data-unbind]').forEach((b) => b.onclick = () => confirmBox('Odpojit účet', 'Přestanete se moci přihlašovat přes tohoto poskytovatele.', async () => { await call('unbindOauth', b.dataset.unbind); }, 'Odpojit'));
+    const on = root.querySelector('[data-otp-on]');
+    if (on) on.onclick = otpSetupDialog;
+    const off = root.querySelector('[data-otp-off]');
+    if (off) off.onclick = () => modal({
+      title: 'Vypnout ověřovací kódy', submit: 'Vypnout', danger: true,
+      body: '<p style="margin-top:0">Pro potvrzení zadejte aktuální kód z aplikace v telefonu.</p><label class="field"><span>Ověřovací kód</span><input class="input mono otp-input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>',
+      onSubmit: async (fd) => { await call('otpDisable', fd.get('code')); toast('Ověřovací kódy vypnuty'); },
+    });
   };
   return { html, bind };
+}
+
+// Shows the QR code for the authenticator app and switches codes on after the first good code.
+async function otpSetupDialog() {
+  const s = await call('otpSetup');
+  const form = modal({
+    title: 'Zapnout ověřovací kódy', submit: 'Zapnout',
+    body: `<ol class="steps">
+        <li>V telefonu otevřete aplikaci pro ověřovací kódy (Google Authenticator, Microsoft Authenticator, Aegis, 2FAS…) a přidejte nový účet.</li>
+        <li>Naskenujte QR kód, nebo opište klíč ručně.</li>
+        <li>Opište 6místný kód, který aplikace ukáže.</li></ol>
+      <div class="otp-qr" data-qr></div>
+      <div class="otp-secret"><span class="muted">Klíč:</span> <code class="no-i18n">${esc(s.secret.replace(/(.{4})/g, '$1 ').trim())}</code> <button type="button" class="btn icon small" data-copy-secret title="Kopírovat">${icon('copy')}</button></div>
+      <label class="field"><span>Kód z aplikace</span><input class="input mono otp-input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></label>`,
+    onSubmit: async (fd) => { await call('otpEnable', fd.get('code')); toast('Ověřovací kódy zapnuty'); },
+  });
+  form.querySelector('[data-copy-secret]').onclick = () => copy(s.secret);
+  form.querySelector('input[name=code]').focus();
+  try {
+    const { qrSvg } = await import('./qr.js');
+    form.querySelector('[data-qr]').innerHTML = qrSvg(s.uri);
+  } catch { /* the key can still be typed in */ }
 }
 
 start();
