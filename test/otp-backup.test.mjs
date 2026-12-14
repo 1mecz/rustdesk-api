@@ -66,21 +66,33 @@ try {
   fs.rmSync(offDir, { recursive: true, force: true });
   tok = (await ok('login', ['admin', 'tajne123'])).token; // "password" signed the old sessions out
 
-  // ---- 2FA in the RustDesk app (/api/login -> tfa_check -> tfa_code) ----
+  // ---- 2FA in the RustDesk app: /api/login -> {type: email_check, tfa_type: tfa_check} -> {type: email_code} ----
+  // (the app shows "bad response from server" for any top-level type other than access_token / email_check)
   await ok('saveUser', [{ username: 'petr', password: 'petr1234', name: 'Petr' }], tok);
   const ptok = (await ok('login', ['petr', 'petr1234'])).token;
   const ps = await ok('otpSetup', [], ptok);
   await ok('otpEnable', [totpCode(ps.secret, step() - 1)], ptok);
-  const first = await post('/api/login', { username: 'petr', password: 'petr1234', id: '123', uuid: 'u', type: 'account', deviceInfo: { os: 'linux', type: 'client', name: 'pc' } });
-  assert.equal(first.body.type, 'tfa_check');
-  assert.ok(first.body.secret);
+  const dev = { id: '123', uuid: 'u', autoLogin: true, deviceInfo: { os: 'linux', type: 'client', name: 'pc' } };
+  const first = await post('/api/login', { username: 'petr', password: 'petr1234', type: 'account', ...dev });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.type, 'email_check');
+  assert.equal(first.body.tfa_type, 'tfa_check');
+  assert.equal(typeof first.body.secret, 'string');
+  assert.equal(first.body.user.name, 'petr');
   assert.ok(!first.body.access_token, 'no token before the code');
-  const bad = await post('/api/login', { username: 'petr', id: '123', uuid: 'u', type: 'tfa_code', tfaCode: '000000', secret: first.body.secret });
+  const bad = await post('/api/login', { type: 'email_code', verificationCode: '000000', tfaCode: '000000', secret: first.body.secret, username: 'petr', ...dev });
+  assert.equal(bad.status, 200);
   assert.match(bad.body.error, /kód/);
-  const second = await post('/api/login', { username: 'petr', id: '123', uuid: 'u', type: 'tfa_code', tfaCode: totpCode(ps.secret, step()), verificationCode: totpCode(ps.secret, step()), secret: first.body.secret });
+  const code = totpCode(ps.secret, step());
+  const second = await post('/api/login', { type: 'email_code', verificationCode: code, tfaCode: code, secret: first.body.secret, username: 'petr', ...dev });
+  assert.equal(second.status, 200);
   assert.equal(second.body.type, 'access_token', JSON.stringify(second.body));
   assert.ok(second.body.access_token);
   assert.equal(second.body.user.name, 'petr');
+  const again = await post('/api/login', { type: 'email_code', verificationCode: code, tfaCode: code, secret: first.body.secret, username: 'petr', ...dev });
+  assert.ok(again.body.error && !again.body.access_token, 'the secret works only once');
+  const noSecret = await post('/api/login', { type: 'email_code', verificationCode: code, username: 'petr', ...dev });
+  assert.ok(noSecret.body.error && !noSecret.body.access_token);
   // the admin can switch it off (lost phone)
   await ok('otpReset', [(await ok('listUsers', [], tok)).find((u) => u.username === 'petr').id], tok);
   assert.ok((await ok('login', ['petr', 'petr1234'])).token);

@@ -189,7 +189,7 @@ export async function createApp({ dataDir = path.resolve(process.cwd(), 'data'),
       throw e;
     }
   };
-  // RustDesk app 2FA: after the right password the app gets {type: 'tfa_check', secret} and sends
+  // RustDesk app 2FA: after the right password the app gets {type: 'email_check', tfa_type: 'tfa_check', secret} and sends
   // the code back with that secret (without the password), so remember who it belongs to for 5 min.
   const tfaPending = new Map();
   const tfaStart = (u, meta) => {
@@ -296,9 +296,10 @@ export async function createApp({ dataDir = path.resolve(process.cwd(), 'data'),
         const di = body.deviceInfo || {};
         const meta = { client: di.type === 'browser' ? 'webclient' : 'app', deviceId: body.id || '', uuid: body.uuid || '', platform: di.os || '' };
         let r;
-        if (body.type === 'tfa_code' || (body.secret && (body.tfaCode || body.verificationCode))) {
-          // second step: the code from the authenticator app
+        if (body.type === 'email_code' || body.type === 'tfa_code' || (body.secret && (body.tfaCode || body.verificationCode))) {
+          // second step: the code from the authenticator app (the app sends type 'email_code' for TOTP too)
           checkLock(req);
+          if (!body.secret) return send(res, 200, { error: 'Přihlášení vypršelo nebo už bylo použito. Zkuste to znovu.' });
           const p = tfaPending.get(String(body.secret || ''));
           if (!p || Date.now() - p.at > 300000) return send(res, 200, { error: 'Přihlášení vypršelo nebo už bylo použito. Zkuste to znovu.' });
           const u = db.users.find((x) => x.id === p.userId);
@@ -312,7 +313,9 @@ export async function createApp({ dataDir = path.resolve(process.cwd(), 'data'),
           } catch (e) {
             if (!e.needOtp) throw e;
             const u = db.users.find((x) => x.username.toLowerCase() === String(body.username || '').trim().toLowerCase());
-            return send(res, 200, { type: 'tfa_check', tfa_type: 'totp', secret: tfaStart(u, meta), user: clientUser(u) });
+            // The app only accepts type 'access_token' or 'email_check' here (anything else = "bad response
+            // from server"); tfa_type 'tfa_check' makes it ask for the authenticator code instead of an e-mail code.
+            return send(res, 200, { type: 'email_check', tfa_type: 'tfa_check', secret: tfaStart(u, meta), user: clientUser(u) });
           }
         }
         if (body.id) touchDevice(db, { id: body.id, uuid: body.uuid, hostname: di.name, os: di.os }, r.user.id);
