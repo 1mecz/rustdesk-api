@@ -30,6 +30,8 @@ cat rustdesk-data/id_ed25519.pub      # klucz publiczny dla aplikacji
 
 Otwórz `http://twoj-serwer:21114`, zaloguj się jako `admin` i uzupełnij **Serwer i połączenie → Edytuj ustawienia**. Zapora: TCP 21115–21117 i UDP 21116 (aplikacje RustDesk) oraz port administracji (21114 lub 443 za proxy).
 
+`hbbs` jest budowany z oficjalnych źródeł z poprawką „secure TCP” ([rustdesk-server PR #706](https://github.com/rustdesk/rustdesk-server/pull/706), zob. `hbbs/Dockerfile`). Bez niej **zalogowana** aplikacja RustDesk 1.5.x nie połączy się nigdzie (`Failed to secure tcp: deadline has elapsed`). Pierwsze budowanie trwa kilka minut.
+
 ## Konfiguracja aplikacji RustDesk
 
 Najszybciej: w **Serwer i połączenie** skopiuj **ciąg konfiguracyjny** i wklej go w aplikacji (Ustawienia → Sieć → ID/Relay server → import ze schowka). Ręcznie: ID server, Relay server, **API server** i klucz, potem zaloguj się kontem z administracji.

@@ -1,9 +1,12 @@
 # Official open-source RustDesk Server (hbbs = ID server, hbbr = relay) + this admin/API server.
 # Start: docker compose up -d     First admin password: docker compose logs admin
 # All three use the host network, so the web client bridge reaches hbbs/hbbr on 127.0.0.1:21118/21119.
+# hbbs is built from ./hbbs (official source + the "secure TCP" fix, without it a RustDesk 1.5.x app that is
+# signed in to the API cannot connect: "Failed to secure tcp"). The first build takes a few minutes.
 services:
   hbbs:
-    image: rustdesk/rustdesk-server:latest
+    build: ./hbbs
+    image: rustdesk-hbbs-securetcp
     command: hbbs
     volumes:
       - ./rustdesk-data:/root

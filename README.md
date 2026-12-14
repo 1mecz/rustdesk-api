@@ -26,6 +26,8 @@ Own code and own look; feature-wise it matches lejianwen/rustdesk-api + rustdesk
 
 `docker-compose.yml` starts the **official RustDesk Server** (`hbbs` = ID server, `hbbr` = relay) and this admin. All three use the host network.
 
+`hbbs` is built from the official source plus the "secure TCP" fix ([rustdesk-server PR #706](https://github.com/rustdesk/rustdesk-server/pull/706)), see `hbbs/Dockerfile`. Without it a RustDesk 1.5.x app that is **signed in** to the API cannot connect to anything (`Failed to secure tcp: deadline has elapsed`). The first build takes a few minutes. When an official release contains the fix, put `image: rustdesk/rustdesk-server:latest` back.
+
 ```bash
 git clone <this repository> rustdesk && cd rustdesk
 docker compose up -d --build

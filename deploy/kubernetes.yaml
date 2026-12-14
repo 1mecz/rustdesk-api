@@ -1,6 +1,7 @@
 # RustDesk Server (hbbs + hbbr) + admin on Kubernetes, admin behind an ingress-nginx Ingress with
 # cert-manager. Change rustdesk.example.com, the image and the storage class, then:
 #   docker build -t registry.example.com/rustdesk-admin:latest . && docker push registry.example.com/rustdesk-admin:latest
+#   docker build -t registry.example.com/rustdesk-hbbs:latest hbbs && docker push registry.example.com/rustdesk-hbbs:latest
 #   kubectl apply -f deploy/kubernetes.yaml
 # RustDesk apps connect straight to the LoadBalancer IP (TCP 21115–21117, UDP 21116); use that IP or
 # a DNS name for it as "ID server" / "Relay server" in the admin.
@@ -36,7 +37,8 @@ spec:
     spec:
       containers:
         - name: hbbs
-          image: rustdesk/rustdesk-server:latest
+          # official hbbs + the "secure TCP" fix:  docker build -t registry.example.com/rustdesk-hbbs:latest hbbs
+          image: registry.example.com/rustdesk-hbbs:latest
           command: [hbbs]
           ports:
             - { containerPort: 21115, protocol: TCP }

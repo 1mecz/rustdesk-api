@@ -28,6 +28,8 @@ Vlastní kód i vzhled; funkcemi odpovídá lejianwen/rustdesk-api + rustdesk-ap
 
 `docker-compose.yml` spustí **oficiální RustDesk Server** (`hbbs` = ID server, `hbbr` = relay) a tuto administraci, vše v síti hostitele.
 
+`hbbs` se sestaví z oficiálních zdrojů s opravou „secure TCP“ ([rustdesk-server PR #706](https://github.com/rustdesk/rustdesk-server/pull/706)), viz `hbbs/Dockerfile`. Bez ní se aplikace RustDesk 1.5.x **přihlášená** k API nepřipojí nikam (`Failed to secure tcp: deadline has elapsed`). První sestavení trvá pár minut. Až bude oprava v oficiálním vydání, vraťte `image: rustdesk/rustdesk-server:latest`.
+
 ```bash
 git clone <tento repozitář> rustdesk && cd rustdesk
 docker compose up -d --build

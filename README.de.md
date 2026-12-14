@@ -30,6 +30,8 @@ cat rustdesk-data/id_ed25519.pub      # öffentlicher Schlüssel für die Apps
 
 `http://ihr-server:21114` öffnen, als `admin` anmelden und **Server & Verbindung → Einstellungen bearbeiten** ausfüllen. Firewall: TCP 21115–21117 und UDP 21116 (RustDesk-Apps) sowie der Verwaltungsport (21114 bzw. 443 hinter einem Proxy).
 
+`hbbs` wird aus den offiziellen Quellen mit dem „secure TCP“-Fix gebaut ([rustdesk-server PR #706](https://github.com/rustdesk/rustdesk-server/pull/706), siehe `hbbs/Dockerfile`). Ohne ihn kann sich eine **angemeldete** RustDesk-App 1.5.x nirgends verbinden (`Failed to secure tcp: deadline has elapsed`). Der erste Build dauert einige Minuten.
+
 ## RustDesk-App einrichten
 
 Am schnellsten: unter **Server & Verbindung** die **Konfigurationszeichenfolge** kopieren und in der App einfügen (Einstellungen → Netzwerk → ID/Relay-Server → Import aus der Zwischenablage). Manuell: ID-Server, Relay-Server, **API-Server** und Schlüssel eintragen, dann in der App mit einem Konto aus der Verwaltung anmelden.
